@@ -1,0 +1,142 @@
+# Glowfall: game design
+
+A one-button peg-clearing arcade game for the Vermilion cabinet's portrait monitor (1050×1680). It plays like Peggle: shoot a ball into a field of glowing pegs, light them up, clear the orange targets. The names, art and sound are original; nothing is copied from Peggle.
+
+Working name: **Glowfall** (repo `jamiely/glowfall`, folder `/Users/jamiely/code/glowfall`). The other cabinet games share its stack: Vite, TypeScript, Three.js and Electron.
+
+## Controls
+
+The cabinet has two buttons, mapped through JoyToKey:
+
+| Button | Key | Action |
+| --- | --- | --- |
+| Main | Space | Fire, start a game, skip a banner |
+| Credit | C | Add credits; hold 1.5 s to exit (JoyToKey and AHK) |
+
+Mouse click and touch fire too, for the browser build. `F11` toggles fullscreen; `--fullscreen` starts fullscreen; `Escape` quits.
+
+## Core loop
+
+1. **Aim.** The launcher at the top swings like a pendulum, from 80° left to 80° right of straight down, in about 2.4 s per sweep. It eases at both ends, so the extreme angles are easy to hit. A dotted guide shows the path up to the first peg it would hit; the guide shrinks with each level.
+2. **Fire.** Press Space and the ball leaves at the shown angle at a fixed speed. There is no power to charge, so one press is one decision: *when*.
+3. **Bounce.** The ball falls through the pegs. Each peg it touches lights up and scores. The button does nothing while the ball is in play; holding it shows a ×2 fast-forward on long rattles.
+4. **Clear.** When the ball leaves the bottom, every lit peg pops in sequence, a tally rolls up, and the launcher swings again.
+5. A moving **catcher** slides along the bottom. A ball that lands in it is a free ball.
+6. You win the level by clearing every orange peg. You lose the run when you run out of balls with orange pegs left.
+
+The reasons for pendulum aim over hold-to-charge:
+
+- Peggle's skill is choosing the angle; power barely matters. A sweeping aim keeps that skill.
+- Pressing on time is the same skill as Tower Stacker's, so cabinet players already know it.
+- Hold-to-charge would need a second axis, the angle, which one button cannot give.
+
+## Pegs
+
+| Peg | Look | Points | Rule |
+| --- | --- | --- | --- |
+| Blue | cyan round | 10 | Filler. |
+| Orange | amber round | 100 | Targets: about 25 per level. Clearing all wins the level. |
+| Purple | violet, pulsing | 500 | One per shot. It moves to a random blue peg after each shot. |
+| Green | lime, sparkling | 10 | Fires the level's power once. A level has two. |
+| Brick | capsule of any colour above | same | Same rules as its colour. Bricks curve into rails and arcs. |
+| Steel | grey, never lights | — | A bumper with extra bounce. It shapes the level and never clears. |
+
+Powers, one per level:
+
+- **Multiball:** a second ball splits off the hit peg.
+- **Big ball:** the ball doubles in size for the rest of the shot.
+- **Guide:** the next three shots show the full path, with the first two bounces.
+- **Shockwave:** lights every peg within a radius.
+
+Each power has one clear effect and needs no extra input.
+
+**Stuck balls.** A ball resting on pegs for 1.5 s makes the lit pegs it touches pop early, as Peggle does. After 3 s it drops straight down.
+
+## Scoring
+
+- **Shot score** = sum of the lit pegs' points × the multiplier.
+- **Multiplier**, set by the orange pegs cleared so far: ×1, then ×2 after 10, ×3 after 15, ×5 after 19 and ×10 after 22.
+- **Style bonuses**, shown as floating labels:
+  - long shot (a peg hit after a fall of over half the field): +2,500;
+  - eight or more pegs in one shot: +1,000 per peg over seven;
+  - catcher catch: free ball plus 1,000.
+- **Free ball** after a shot that scores 25,000 or more, at most once per shot.
+- **Last orange:** time slows to 20% and the camera zooms in until the ball hits it. Then **Overtime** starts: five buckets open at the bottom, worth 10k, 25k, 100k, 25k and 10k, and the ball falls into one.
+- **Level clear:** each unused ball pays 10,000.
+
+## Levels and progression
+
+- **One credit = one run.** A run starts with 10 balls, which carry over from level to level. Clearing a level adds 3 balls, and catcher catches and free balls add more.
+- **Twelve hand-made levels**, in four acts of three. Each act adds one idea:
+  - Act 1: still rows and rings, with the full guide.
+  - Act 2: bricks and steel bumpers, with a shorter guide.
+  - Act 3: rotating rings and pegs on sliding rails.
+  - Act 4: mixes of all of these, with the shortest guide, a faster swing and a faster catcher.
+- Orange pegs are chosen at random from each level's marked spots, with a seed, so replays vary.
+- After level 12 the order repeats from level 4, with a faster swing and catcher. The run ends when the player runs out of balls.
+- **High scores:** the top 10 are kept in localStorage. A new entry takes three initials, entered with one button: each letter cycles A–Z; tap to advance, hold 0.6 s to lock the letter. If the player stays idle, the game fills in "AAA".
+- Levels are JSON (peg list, shapes, motion), so they can be added without code changes. A debug editor, if wanted, comes later.
+
+## Portrait layout (1050×1680)
+
+```
+┌──────────────────────────────┐
+│ SCORE 0123450      HI 0987650│  top band ~8%: score, hi-score
+│ LEVEL 3·2   ×3   BALLS ●●●●●○│  level, multiplier, ball tubes
+├──────────────────────────────┤
+│              ╲│╱             │  launcher, swinging ±80°
+│              ·               │  aim guide (dotted)
+│      ·  ○ ○ ○ ○ ○ ○  ·       │
+│    ○ ○ ●   ○   ● ○ ○         │  ○ blue   ● orange
+│  ○   ○  ◆  ○  ○   ○  ○       │  ◆ purple  ✚ green
+│   ○ ○ ○ ○ ✚ ○ ○ ○ ○          │  play field ~80%:
+│ ═══════         ═══════      │  ═ bricks (rails, arcs)
+│   ○ ● ○ ○ ○ ○ ○ ● ○ ○        │  steel bumpers along walls
+│  ◯    ○  ○ ● ○  ○    ◯       │
+│     ○ ○ ○ ○ ○ ○ ○ ○          │
+│        ●     ●   ○           │
+│  ○ ○ ○ ○ ○ ○ ○ ○ ○ ○         │
+│                              │
+│        ╰═══CATCHER═══╯ →     │  moving catcher
+├──────────────────────────────┤
+│  ORANGE ▮▮▮▮▮▮▮▯▯▯▯ 18/25    │  bottom band ~10%: orange
+│  PRESS ● TO FIRE     CREDITS 3│  meter, prompt, credits
+└──────────────────────────────┘
+```
+
+- The field is a 10:13 rectangle filling the full width. The tall shape gives long, satisfying falls; that is the main gain from portrait.
+- In landscape (desktop, browser), the field is centred, with score and meter panels on both sides. The game logic does not change.
+
+## Juice and feedback
+
+- Lit pegs glow and bloom (Three.js `UnrealBloomPass`, as in Neon Reef). Each hit flashes, squashes the peg and throws a small spark burst.
+- Hit pitch rises one note of a pentatonic scale per peg in a shot, so long shots climb into an arpeggio. Scores float up from each peg.
+- The ball leaves a fading trail. The trail turns gold once the multiplier reaches ×5.
+- Clearing pops the lit pegs in hit order, about 40 ms apart, each with a click and a score pop.
+- Big moments shake the screen slightly: level clear, Overtime, free ball. Purple and green hits get their own bursts and stingers.
+- **Last orange:** slow motion, a zoom and a drum roll. In Overtime, the buckets light, and the level clear is a fireworks burst with the score rolling up.
+- When the multiplier changes, the multiplier digit pulses and the orange meter flashes.
+
+## Sound
+
+All sound is synthesized with Web Audio, like Neon Reef's `SoundEngine`, so there are no sample assets or licences to track.
+
+- Peg hits are bell-like FM blips on a rising pentatonic scale, reset each shot. Steel bumpers give a metallic clank, and purple and green pegs get chord stingers.
+- The launcher ticks softly at each end of its sweep, which helps players time their shots by ear.
+- Short sounds play for firing, the catcher, a free ball (a coin-up jingle) and the tally roll.
+- Music is a calm loop during play. It rises a layer at ×5 and ×10, and Overtime has a big finale.
+- A mute flag is remembered. Audio starts on the first input; the Electron build may autoplay.
+
+## Attract mode and credits
+
+- **Attract mode** starts after 30 s idle on the title or game-over screen. It cycles:
+  - the title;
+  - a demo game, played by a bot that fires at seeded "good" angles;
+  - the high-score table;
+  - "HOW TO PLAY" (*press when the arrow points where you want*).
+  
+  The prompt reads **INSERT CREDIT** when credits are 0, otherwise **PRESS ● TO START**. Any input leaves attract mode.
+- **Credits:** each press of C adds 1 credit; holding it adds only one. Starting a run costs 1 credit.
+- A `?freeplay=1` / `--freeplay` switch skips credits, for home use and testing. The default is a cabinet decision (see the assessment).
+- **Continue:** when a run ends, a 10 s countdown appears. A credit and a press give 5 more balls on the same level and keep the score.
+- Credits and high scores persist across restarts (localStorage).
