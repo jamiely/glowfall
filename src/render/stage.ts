@@ -199,7 +199,7 @@ export class Stage {
     if (!this.guide.visible || (Math.abs(core.angle - this.guideAngle) < 0.025 && core.time - this.guideTime < 0.08)) return;
     this.guideTime = core.time; this.guideAngle = core.angle;
     const full = core.rules.guideShots > 0;
-    const length = full ? 40 : AIM.guideLengths[core.rules.level.act - 1]!;
+    const length = full ? 40 : (core.rules.level.guide ?? AIM.guideLengths[core.rules.level.act - 1]!);
     const sim = new Physics(core.rules.level.pegs);
     const b = sim.spawn(FIELD.launcherX, FIELD.launcherY, Math.sin(core.angle) * PHYSICS.fireSpeed, Math.cos(core.angle) * PHYSICS.fireSpeed);
     let travelled = 0, count = 0, bounces = 0, lastX = b.x, lastY = b.y, spacing = 0;

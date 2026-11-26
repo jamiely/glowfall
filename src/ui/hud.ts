@@ -49,8 +49,8 @@ export class Hud {
         <div id="overlay" class="overlay"><div class="overlay-card">
           <h1>GLOW<span>FALL</span></h1><p>One shot. A thousand possibilities.</p><div id="arcade-extra"></div><div class="overlay-action">PRESS SPACE TO START</div></div></div>
       </div></main>
-      <footer class="hud-bottom"><div class="target-heading"><span class="eyebrow">ORANGE TARGETS</span><strong id="orange">0 / 25</strong></div>
-        <div class="orange-meter">${'<i></i>'.repeat(25)}</div>
+      <footer class="hud-bottom"><div class="target-heading"><span class="eyebrow">ORANGE TARGETS</span><strong id="orange"></strong></div>
+        <div class="orange-meter"></div>
         <div class="legend"><span class="blue">●</span> LIGHT · <span class="amber">●</span> CLEAR · <span class="lime">●</span> POWER</div>
         <div class="status"><strong id="prompt">PRESS SPACE TO START</strong><span id="subtitle">FREE PLAY · NO CREDITS NEEDED</span></div>
         <div class="utility"><span id="credits">FREE PLAY</span><span id="motion" title="Press R to toggle calm motion">R · WILD</span><button id="sound" type="button">SOUND ON</button></div>
@@ -88,6 +88,11 @@ export class Hud {
     this.balls.textContent = `● ${String(g.balls).padStart(2, '0')}`;
     const cleared = g.orangeTotal - g.orangesLeft;
     this.orange.textContent = `${String(cleared).padStart(2, '0')} / ${g.orangeTotal}`;
+    if (this.segments.length !== g.orangeTotal) {
+      const meter = this.orange.parentElement!.parentElement!.querySelector('.orange-meter')!;
+      meter.innerHTML = '<i></i>'.repeat(g.orangeTotal);
+      this.segments = [...meter.querySelectorAll<HTMLElement>('i')];
+    }
     this.segments.forEach((s, i) => { s.classList.toggle('lit', i < cleared); });
     const prompts = {
       title: 'PRESS SPACE TO START', aim: 'PRESS SPACE TO FIRE', flight: g.overtime ? 'OVERTIME' : 'LET IT FALL',

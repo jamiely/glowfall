@@ -78,6 +78,8 @@ Each power has one clear effect and needs no extra input.
   - Act 2: bricks and steel bumpers, with a shorter guide.
   - Act 3: rotating rings and pegs on sliding rails.
   - Act 4: mixes of all of these, with the shortest guide, a faster swing and a faster catcher.
+- **First Light** is a gentle introduction: 23 widely spaced pegs, eight orange targets in the top two rows, a blue V funnel opening toward the catcher's sweep, and a nine-unit guide (later Act 1 levels use six). Its multiplier thresholds scale with its orange total, and its HUD meter has eight segments. Other levels retain 25 oranges.
+- **Afterglow** keeps its lower rows as blue supports; orange candidates are limited to the upper 43 pegs to avoid a difficulty spike from isolated bottom targets. Seeded bot averages across Act 1 are 3.33 → 8.00 → 8.00 shots; later levels introduce mechanics rather than a strictly monotone shot count.
 - Orange pegs are chosen at random from each level's marked spots, with a seed, so replays vary.
 - After level 12 the order repeats from level 4, with a faster swing and catcher. The run ends when the player runs out of balls.
 - **High scores:** the top 10 are kept in localStorage. A new entry takes three initials, entered with one button: each letter cycles A–Z; tap to advance, hold 0.35 s to lock the letter. The hold is timed from the first keydown to keyup, and auto-repeated keydowns are ignored, so it still works when a joystick is mapped to keypresses (JoyToKey). Arrow keys also step letters, if mapped. After 10 s idle the remaining letters lock as they are (default "AAA").

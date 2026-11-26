@@ -37,7 +37,7 @@ export class GameRules {
     this.rng = new Rng(seed);
     this.level = loadLevel(0, this.rng);
   }
-  get multiplier() { return multiplierFor(this.orangeCleared); }
+  get multiplier() { return multiplierFor(this.orangeCleared * RULES.orangeCount / (this.level.orangeCount ?? RULES.orangeCount)); }
   get shotScore() { return this.shotBase * this.multiplier + this.shotBonus; }
   get orangesLeft() { return this.level.pegs.filter(p => p.color === 'orange' && !p.lit && !p.removed).length; }
   get orangeTotal() { return this.level.pegs.filter(p => p.color === 'orange').length; }
