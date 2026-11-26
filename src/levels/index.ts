@@ -32,10 +32,12 @@ export interface Peg {
 }
 export interface Level {
   id: number; name: string; act: number; power: Power; pegs: Peg[];
+  orangeCount?: number; guide?: number;
 }
 interface LevelData {
   id: number; name: string; act: number; power: string;
   orangeSpots: number[];
+  orangeCount?: number; guide?: number;
   rows?: { y: number; xs: number[]; slide?: { amplitude: number; period: number; phase?: number } }[];
   rings?: { x: number; y: number; radius: number; count: number; offset: number; angularSpeed?: number }[];
   bricks?: number[][];
@@ -106,8 +108,9 @@ export function validateLevel(level: Level): string[] {
       if (crosses || Math.min(distance(a, b), distance(b, a)) < a.radius + b.radius + 0.02) errors.push(`overlap: ${a.id}/${b.id}`);
     }
   }
-  if (level.pegs.filter(p => p.orangeCandidate).length < RULES.orangeCount + 3) errors.push('not enough orange spots');
-  if (level.pegs.filter(p => p.color === 'orange').length !== RULES.orangeCount) errors.push('expected 25 oranges');
+  const orangeCount = level.orangeCount ?? RULES.orangeCount;
+  if (level.pegs.filter(p => p.orangeCandidate).length < orangeCount + 3) errors.push('not enough orange spots');
+  if (level.pegs.filter(p => p.color === 'orange').length !== orangeCount) errors.push(`expected ${orangeCount} oranges`);
   if (level.pegs.filter(p => p.color === 'green').length !== 2) errors.push('expected 2 greens');
   if (level.pegs.filter(p => p.color === 'purple').length !== 1) errors.push('expected 1 purple');
   return errors;
@@ -139,9 +142,10 @@ export function loadLevel(index: number, rng: Rng): Level {
     const j = Math.floor(rng.next() * (i + 1));
     [candidates[i], candidates[j]] = [candidates[j]!, candidates[i]!];
   }
-  candidates.slice(0, RULES.orangeCount).forEach(p => { p.color = 'orange'; });
-  candidates.slice(RULES.orangeCount, RULES.orangeCount + 2).forEach(p => { p.color = 'green'; });
-  candidates[RULES.orangeCount + 2]!.color = 'purple';
+  const orangeCount = source.orangeCount ?? RULES.orangeCount;
+  candidates.slice(0, orangeCount).forEach(p => { p.color = 'orange'; });
+  candidates.slice(orangeCount, orangeCount + 2).forEach(p => { p.color = 'green'; });
+  candidates[orangeCount + 2]!.color = 'purple';
   const level = { ...source, power: source.power as Power, pegs };
   updateLevelMotion(level, 0);
   const errors = validateLevel(level);

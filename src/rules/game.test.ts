@@ -75,7 +75,7 @@ describe('pure game rules', () => {
   });
   it('continue restarts the same level from a full field with the given score and balls', () => {
     const g = game();
-    for (const p of g.level.pegs.filter(p => p.color === 'orange').slice(0, 9)) g.hit(p.id);
+    g.hit(g.level.pegs.find(p => p.color === 'orange')!.id);
     g.balls = 0;
     settle(g);
     expect(g.phase).toBe('game-over');
