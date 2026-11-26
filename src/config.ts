@@ -38,7 +38,7 @@ export const RULES = {
   shockwaveRadius: 1.4,
 };
 export const AIM = { maxAngle: 80 * Math.PI / 180, sweepSeconds: 2.4, guideLengths: [6, 3.8, 3, 2.4] };
-export const VIEW = { bloomStrength: 0.8, bloomRadius: 0.45, bloomThreshold: 0.7, slowMotion: 0.2 };
+export const VIEW = { slowMotion: 0.2 };
 
 export function launcherAngle(time: number): number {
   return Math.sin(time * Math.PI / AIM.sweepSeconds) * AIM.maxAngle;

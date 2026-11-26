@@ -1,6 +1,7 @@
 import type { GameCore } from '../game';
 import type { SoundEngine } from '../audio/sound';
 import { LEVEL_COUNT } from '../levels';
+import { motion } from '../render/motion';
 import type { AttractPage, Credits, HighScore, InitialsEntry } from '../rules/arcade';
 
 interface ArcadeView {
@@ -30,6 +31,7 @@ export class Hud {
   private lastTally = 0;
   private creditLabel: HTMLElement;
   private extra: HTMLElement;
+  private motionLabel: HTMLElement;
 
   constructor(root: HTMLElement) {
     root.innerHTML = `
@@ -51,7 +53,7 @@ export class Hud {
         <div class="orange-meter">${'<i></i>'.repeat(25)}</div>
         <div class="legend"><span class="blue">●</span> LIGHT · <span class="amber">●</span> CLEAR · <span class="lime">●</span> POWER</div>
         <div class="status"><strong id="prompt">PRESS SPACE TO START</strong><span id="subtitle">FREE PLAY · NO CREDITS NEEDED</span></div>
-        <div class="utility"><span id="credits">FREE PLAY</span><button id="sound" type="button">SOUND ON</button></div>
+        <div class="utility"><span id="credits">FREE PLAY</span><span id="motion" title="Press R to toggle calm motion">R · WILD</span><button id="sound" type="button">SOUND ON</button></div>
       </footer>`;
     const get = (id: string) => root.querySelector<HTMLElement>(`#${id}`)!;
     this.viewport = get('viewport'); this.soundButton = get('sound') as HTMLButtonElement;
@@ -59,7 +61,7 @@ export class Hud {
     this.multiplier = get('multiplier'); this.balls = get('balls'); this.orange = get('orange');
     this.prompt = get('prompt'); this.subtitle = get('subtitle'); this.overlay = get('overlay'); this.speed = get('speed');
     this.segments = [...root.querySelectorAll<HTMLElement>('.orange-meter i')];
-    this.creditLabel = get('credits'); this.extra = get('arcade-extra');
+    this.creditLabel = get('credits'); this.extra = get('arcade-extra'); this.motionLabel = get('motion');
   }
   update(core: GameCore, sound: SoundEngine, fastForward: boolean, arcade: ArcadeView) {
     const g = core.rules;
@@ -73,10 +75,13 @@ export class Hud {
     this.level.textContent = `${String(g.level.id).padStart(2, '0')} / ${LEVEL_COUNT}`;
     this.multiplier.textContent = `×${g.multiplier}`;
     if (g.multiplier !== this.lastMultiplier) {
-      this.multiplier.animate([{ transform: 'scale(1.5)', color: '#fff' }, { transform: 'scale(1)', color: '#ffc36c' }], { duration: 500 });
+      // Squash-and-stretch pop on the multiplier (scale only in calm motion).
+      const pop = motion.calm ? [{ color: '#fff6de' }, { color: '#ffd64a' }] :
+        [{ transform: 'scale(1.8, .6) rotate(-8deg)', color: '#fff6de' }, { transform: 'scale(.85, 1.25) rotate(4deg)', offset: .45 }, { transform: 'none', color: '#ffd64a' }];
+      this.multiplier.animate(pop, { duration: 500, easing: 'cubic-bezier(.2, 1.6, .4, 1)' });
       this.orange.parentElement!.parentElement!.querySelector('.orange-meter')!.animate([
-        { filter: 'brightness(3)', transform: 'scaleY(1.3)' }, { filter: 'brightness(1)', transform: 'scaleY(1)' },
-      ], { duration: 650 });
+        { filter: 'brightness(1.6)', transform: motion.calm ? 'none' : 'scaleY(1.5)' }, { filter: 'brightness(1)', transform: 'none' },
+      ], { duration: 500 });
       this.lastMultiplier = g.multiplier;
     }
     this.balls.textContent = `● ${String(g.balls).padStart(2, '0')}`;
@@ -93,6 +98,7 @@ export class Hud {
       g.notice || `${g.level.name.toUpperCase()} · ${g.level.power.toUpperCase()}`;
     this.speed.hidden = !fastForward || g.phase !== 'flight';
     this.soundButton.textContent = sound.muted ? 'SOUND OFF' : 'SOUND ON';
+    this.motionLabel.textContent = motion.calm ? 'R · CALM' : 'R · WILD';
     const startPrompt = arcade.credits.canStart ? 'PRESS SPACE TO START' : 'INSERT CREDIT';
     this.creditLabel.textContent = arcade.credits.enabled ? `CREDITS ${arcade.credits.balance}` : 'FREE PLAY';
     if (g.phase === 'title' || g.phase === 'game-over' || arcade.attract) this.prompt.textContent = startPrompt;

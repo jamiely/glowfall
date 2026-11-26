@@ -5,6 +5,7 @@ import { Stage } from './render/stage';
 import { Hud } from './ui/hud';
 import { AttractCycle, ButtonLatch, ContinueOffer, Credits, InitialsEntry, addHighScore, highScores, qualifies } from './rules/arcade';
 import { DemoPlayer } from './attract';
+import { motion } from './render/motion';
 
 export class Game {
   readonly core: GameCore;
@@ -50,6 +51,7 @@ export class Game {
         e.preventDefault();
         this.initials?.step(e.code === 'ArrowDown' || e.code === 'ArrowLeft' ? -1 : 1, this.now());
       } else if (e.code === 'KeyM') { this.sound.unlock(); this.sound.toggleMute(); }
+      else if (e.code === 'KeyR') motion.toggle();
       else if (e.code === 'F11') {
         e.preventDefault();
         if (document.fullscreenElement) void document.exitFullscreen();
