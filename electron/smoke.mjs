@@ -59,9 +59,11 @@ export function prepareSmoke(win, projectRoot) {
     })()`);
     await space();
     await waitFor(async () => (await state()).phase === 'aim', 'Space starts free play');
+    const stock = (await state()).balls;
     await space();
     await waitFor(async () => (await state()).shot === 1 && (await state()).active > 0, 'real Space fires a physical ball');
-    assert.equal((await state()).balls, 9);
+    // One press costs one stock ball, even when a volley puts three in flight.
+    assert.equal((await state()).balls, stock - 1);
     assert.equal((await state()).unlocked, true);
     await waitFor(async () => (await state()).score > 0, 'ball hits a peg');
     const landscape = await screenshot('electron-smoke.png');
