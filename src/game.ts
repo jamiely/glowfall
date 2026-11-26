@@ -38,6 +38,10 @@ export class GameCore {
       this.cues.push({ type: 'fire' });
     }
   }
+  /** Continue on the level the run ended on, with physics rebuilt on its fresh field. */
+  continueRun(score: number, balls: number) {
+    this.rules.continueRun(score, balls); this.resetPhysics();
+  }
   private resetPhysics() {
     this.physics = new Physics(this.rules.level.pegs);
     this.time = 0;

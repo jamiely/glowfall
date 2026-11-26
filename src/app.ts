@@ -96,7 +96,7 @@ export class Game {
     if (this.offer) {
       const result = this.offer.accept(this.credits, this.now());
       if (result) {
-        this.core.rules.continueRun(result.score, result.balls);
+        this.core.continueRun(result.score, result.balls);
         this.offer = null; this.runFinished = false; this.saveCredits();
       }
       return;

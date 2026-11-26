@@ -5,6 +5,18 @@ import { LEVEL_COUNT, loadLevel } from './levels';
 import { Rng } from './rng';
 import { Physics } from './sim/physics';
 
+it('continue rebuilds physics on the fresh field, so restored pegs collide again', () => {
+  const g = new GameCore(42);
+  g.press(); g.rules.fire();
+  for (const p of g.rules.level.pegs.filter(p => p.color === 'blue').slice(0, 10)) g.rules.hit(p.id);
+  g.rules.balls = 0; g.rules.endShot(); g.rules.tick(10);
+  expect(g.physics.pegs.some(p => p.removed)).toBe(true);
+  expect(g.rules.phase).toBe('game-over');
+  g.continueRun(0, 5);
+  expect(g.physics.pegs).toBe(g.rules.level.pegs);
+  expect(g.physics.pegs.some(p => p.removed)).toBe(false);
+});
+
 it('200 seeded shots across levels 1–6 all drain or catch within 20 seconds', () => {
   const rng = new Rng(20261125);
   let maxDuration = 0;
