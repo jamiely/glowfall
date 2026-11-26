@@ -4,6 +4,12 @@ import afterglow from './03-afterglow.json';
 import prismRails from './04-prism-rails.json';
 import steelHalo from './05-steel-halo.json';
 import luminousCascade from './06-luminous-cascade.json';
+import turningTides from './07-turning-tides.json';
+import driftingLanterns from './08-drifting-lanterns.json';
+import clockworkBloom from './09-clockwork-bloom.json';
+import neonWeave from './10-neon-weave.json';
+import stellarEngine from './11-stellar-engine.json';
+import finalRadiance from './12-final-radiance.json';
 import { FIELD, PHYSICS, RULES } from '../config';
 import { Rng } from '../rng';
 
@@ -20,6 +26,9 @@ export interface Peg {
   removed: boolean;
   /** Kinematic velocity, supplied with position by the caller each fixed step. */
   vx?: number; vy?: number;
+  motion?:
+    | { type: 'orbit'; x: number; y: number; radius: number; angle: number; angularSpeed: number }
+    | { type: 'slide'; x: number; y: number; amplitude: number; period: number; phase: number };
 }
 export interface Level {
   id: number; name: string; act: number; power: Power; pegs: Peg[];
@@ -27,13 +36,41 @@ export interface Level {
 interface LevelData {
   id: number; name: string; act: number; power: string;
   orangeSpots: number[];
-  rows?: { y: number; xs: number[] }[];
-  rings?: { x: number; y: number; radius: number; count: number; offset: number }[];
+  rows?: { y: number; xs: number[]; slide?: { amplitude: number; period: number; phase?: number } }[];
+  rings?: { x: number; y: number; radius: number; count: number; offset: number; angularSpeed?: number }[];
   bricks?: number[][];
   steel?: number[][];
 }
-const data: LevelData[] = [firstLight, orbitGarden, afterglow, prismRails, steelHalo, luminousCascade];
+const data: LevelData[] = [firstLight, orbitGarden, afterglow, prismRails, steelHalo, luminousCascade,
+  turningTides, driftingLanterns, clockworkBloom, neonWeave, stellarEngine, finalRadiance];
 export const LEVEL_COUNT = data.length;
+
+/** Absolute simulation time, not frame deltas: deterministic in play and forecasts.
+ * Call once before physics each fixed step, including while aiming/clearing.
+ * Sliding rows translate rigidly; rings rotate circles (no spinning capsules).
+ */
+export function updateLevelMotion(level: Level, time: number): void {
+  for (const peg of level.pegs) {
+    const motion = peg.motion;
+    if (!motion) continue;
+    if (motion.type === 'orbit') {
+      const angle = motion.angle + time * motion.angularSpeed;
+      const dx = Math.cos(angle) * motion.radius, dy = Math.sin(angle) * motion.radius;
+      peg.x = motion.x + dx;
+      peg.y = motion.y + dy;
+      peg.vx = -dy * motion.angularSpeed;
+      peg.vy = dx * motion.angularSpeed;
+    } else {
+      const frequency = 2 * Math.PI / motion.period;
+      const angle = time * frequency + motion.phase;
+      const offset = motion.amplitude * Math.sin(angle);
+      peg.x = motion.x + offset;
+      peg.y = motion.y;
+      peg.vx = motion.amplitude * frequency * Math.cos(angle);
+      peg.vy = 0;
+    }
+  }
+}
 
 /** Closest point on a capsule's centre segment (also handles circles). */
 export function closestPoint(p: Pick<Peg, 'x' | 'y' | 'x2' | 'y2'>, x: number, y: number) {
@@ -84,10 +121,14 @@ export function loadLevel(index: number, rng: Rng): Level {
     id: pegs.length, x, y, radius: PHYSICS.pegRadius, color: 'blue',
     orangeCandidate: true, lit: false, removed: false, ...extra,
   });
-  for (const row of source.rows ?? []) for (const x of row.xs) add(x, row.y);
+  for (const row of source.rows ?? []) for (const x of row.xs) add(x, row.y, row.slide ? {
+    motion: { type: 'slide', x, y: row.y, ...row.slide, phase: row.slide.phase ?? 0 },
+  } : {});
   for (const ring of source.rings ?? []) for (let i = 0; i < ring.count; i++) {
     const angle = i * Math.PI * 2 / ring.count + ring.offset;
-    add(ring.x + Math.cos(angle) * ring.radius, ring.y + Math.sin(angle) * ring.radius);
+    add(ring.x + Math.cos(angle) * ring.radius, ring.y + Math.sin(angle) * ring.radius, ring.angularSpeed ? {
+      motion: { type: 'orbit', x: ring.x, y: ring.y, radius: ring.radius, angle, angularSpeed: ring.angularSpeed },
+    } : {});
   }
   for (const [x, y, x2, y2] of source.bricks ?? []) add(x!, y!, { x2, y2, radius: 0.14 });
   for (const [x, y, radius] of source.steel ?? []) add(x!, y!, { radius, color: 'steel', orangeCandidate: false });
@@ -102,6 +143,7 @@ export function loadLevel(index: number, rng: Rng): Level {
   candidates.slice(RULES.orangeCount, RULES.orangeCount + 2).forEach(p => { p.color = 'green'; });
   candidates[RULES.orangeCount + 2]!.color = 'purple';
   const level = { ...source, power: source.power as Power, pegs };
+  updateLevelMotion(level, 0);
   const errors = validateLevel(level);
   if (errors.length) throw new Error(`${source.name}: ${errors.join(', ')}`);
   return level;
