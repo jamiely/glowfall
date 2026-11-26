@@ -4,7 +4,7 @@ import type { Peg } from '../levels';
 import type { GameCore, Cue } from '../game';
 import { Physics } from '../sim/physics';
 import { Backdrop, SCENE, SCENE_FOR_ACT } from './backdrop';
-import { BALL_INDEX, CREAM, INK, PEG, PEG_INDEX } from './palette';
+import { BALL_INDEX, PEG_INDEX, THEME, hex } from './theme';
 import { Pieces } from './pegs';
 import { makeCatcher, makeLauncher, type CatcherFace, type LauncherFace } from './characters';
 import { Shouts } from './shouts';
@@ -14,8 +14,14 @@ import { motion } from './motion';
 
 const circle = new THREE.CircleGeometry(1, 20);
 const basic = (color: number, opacity = 1) => new THREE.MeshBasicMaterial({ color, transparent: opacity < 1, opacity, depthWrite: false });
+const { ink: INK, cream: CREAM, peg: PEG, sprinkles: SPRINKLES } = THEME;
+const INK_CSS = hex(INK);
 const MAX_SHAKE = 0.32;
 const SPEED_LINES = 6;
+/** Seconds after the fire cue that the comet always gets speed lines and the camera kicks. */
+const LAUNCH_SECONDS = 0.35;
+/** Seconds of the clear celebration's fireworks and confetti volleys. */
+const PARTY_SECONDS = 3.2;
 /** Damped wobble for a 1→0 envelope: squash and stretch without a physics spring. */
 const wobble = (t: number) => t * Math.sin((1 - t) * Math.PI * 3);
 
@@ -26,11 +32,11 @@ export class Stage {
   private camera = new THREE.OrthographicCamera(-5.15, 5.15, 6.695, -6.695, 0.1, 100);
   private backdrop = new Backdrop();
   private pieces = new Pieces(260);
-  private particles = new ParticlePool(1200);
+  private particles = new ParticlePool(1800);
   private popups = new PopupPool(24);
   private shouts: Shouts;
   private trails = new Map<number, { x: number; y: number }[]>();
-  private trail = new THREE.InstancedMesh(circle, basic(CREAM, 0.85), 160);
+  private trail = new THREE.InstancedMesh(circle, basic(0xffffff, 0.9), 160);
   private lines = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1), basic(INK, 0.55), 64);
   private launcher = new THREE.Group();
   private launcherFace = makeLauncher();
@@ -43,6 +49,8 @@ export class Stage {
   private flash = new Map<number, number>();
   private pegLevel?: Peg[];
   private dummy = new THREE.Object3D();
+  private trailColor = new THREE.Color();
+  private hot = new THREE.Color(0xff5f8f);
   private lastTime = 0;
   private now = 0;
   private trauma = 0;
@@ -57,7 +65,13 @@ export class Stage {
   private lastPhase = '';
   private caught = false;
   private recoil = 0;
+  private launchAt = -10;
+  private kick = new THREE.Vector2();
   private gulp = 0;
+  private partyAt = -10;
+  private partyLevel?: Peg[];
+  private nextVolley = 0;
+  private tallyFrom = 0;
   private launcherMood: { face: LauncherFace; until: number } = { face: 'calm', until: 0 };
   private catcherMood: { face: CatcherFace; until: number } = { face: 'grin', until: 0 };
   private observer: ResizeObserver;
@@ -72,6 +86,8 @@ export class Stage {
     for (const mesh of [this.trail, this.guide, this.lines]) {
       mesh.frustumCulled = false; mesh.count = 0; mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     }
+    this.trail.setColorAt(0, new THREE.Color(CREAM));
+    this.trail.instanceColor!.setUsage(THREE.DynamicDrawUsage);
     this.trail.renderOrder = 1; this.lines.renderOrder = 1; this.guide.renderOrder = 2;
     this.pieces.mesh.renderOrder = 3; this.launcher.renderOrder = 4;
     this.scene.add(this.backdrop.mesh, this.trail, this.lines, this.guide, this.pieces.mesh, this.launcher, this.catcher,
@@ -109,30 +125,70 @@ export class Stage {
     if (cue.type === 'hit' || cue.type === 'pop') {
       const p = cue.peg, x = (p.x + (p.x2 ?? p.x)) / 2, y = (p.y + (p.y2 ?? p.y)) / 2;
       this.flash.set(p.id, 1);
-      if (cue.points) this.popups.show(`+${cue.points}`, { x, y: -y + 0.35, z: 1 }, { fill: '#ffd64a', ink: '#2b1533', size: 0.34, life: 0.8 });
+      if (cue.points) this.popups.show(`+${cue.points}`, { x, y: -y + 0.35, z: 1 }, { fill: '#ffd64a', ink: INK_CSS, size: 0.34, life: 0.8 });
       const special = p.color === 'purple' || p.color === 'green';
       const at = { x, y: -y, z: 0.6 };
       this.particles.burst({ at, count: special ? 26 : cue.type === 'pop' ? 6 : 9, color: PEG[p.color], speed: special ? 5 : 3, life: 0.45 });
       if (special) this.particles.burst({ at, count: 14, color: CREAM, speed: 4, shape: 'chip', spin: true, size: 0.12, life: 0.7 });
       if (cue.type === 'hit') this.shake(special ? 0.3 : p.color === 'orange' ? 0.16 : 0.09);
     } else if (cue.type === 'label') {
-      this.popups.show(cue.text, { x: Math.min(8, Math.max(2, cue.x)), y: -cue.y - 0.5, z: 1 }, { fill: '#ff8fb0', ink: '#2b1533', size: 0.46, life: 1.1, rise: 0.6 });
+      this.popups.show(cue.text, { x: Math.min(8, Math.max(2, cue.x)), y: -cue.y - 0.5, z: 1 }, { fill: '#ff8fb0', ink: INK_CSS, size: 0.46, life: 1.1, rise: 0.6 });
     } else if (cue.type === 'clear') {
-      this.trauma = 0.6; this.fireworks = 2.5; this.nextFirework = 0;
-      this.shouts.shout('CLEAR!!', 0, this.now, 'やったー!', 'big');
+      this.celebrate(core);
     } else if (cue.type === 'overtime') {
       this.shake(0.75); this.zoomTo(core?.physics.balls[0]?.x ?? 5, ballY, 0.22);
-      this.particles.burst({ at: { x: 5, y: -11.7, z: 0.6 }, count: 50, color: 0xffd64a, speed: 7, shape: 'chip', spin: true, size: 0.16, life: 1 });
+      for (const color of SPRINKLES) this.particles.burst({ at: { x: 5, y: -11.7, z: 0.6 }, count: 10, color, speed: 7, shape: 'chip', spin: true, size: 0.16, life: 1 });
     } else if (cue.type === 'catch') {
       this.caught = true; this.gulp = 1; this.catcherMood = { face: 'gulp', until: this.now + 0.6 };
       this.shake(0.35); this.zoomTo(core?.catcher ?? 5, PHYSICS.catcherY - 0.6, 0.16);
     } else if (cue.type === 'free-ball') {
       this.shake(0.3);
-      this.particles.burst({ at: { x: core?.catcher ?? 5, y: -10.8, z: 0.6 }, count: 30, color: 0x5fe0b4, speed: 5, shape: 'chip', spin: true, size: 0.14, life: 0.9 });
-    } else if (cue.type === 'fire') {
-      this.recoil = 1; this.launcherMood = { face: 'puff', until: this.now + 0.35 };
-      this.caught = false;
-    } else if (cue.type === 'steel') this.shake(0.06);
+      this.particles.burst({ at: { x: core?.catcher ?? 5, y: -10.8, z: 0.6 }, count: 30, color: 0xa5e496, speed: 5, shape: 'chip', spin: true, size: 0.14, life: 0.9 });
+    } else if (cue.type === 'fire') this.launch(core);
+    else if (cue.type === 'steel') this.shake(0.06);
+  }
+  /** Fire: a hard recoil squash, a muzzle puff of sugar smoke and sprinkles, a camera kick, launch speed lines. */
+  private launch(core?: GameCore) {
+    this.recoil = 1; this.launchAt = this.now; this.caught = false;
+    this.launcherMood = { face: 'puff', until: this.now + 0.4 };
+    const angle = core?.angle ?? 0, ux = Math.sin(angle), uy = Math.cos(angle);
+    const tip = { x: FIELD.launcherX + ux * 1.05, y: -(FIELD.launcherY + uy * 1.05), z: 0.6 };
+    const dir = { x: ux, y: -uy, z: 0 };
+    this.particles.burst({ at: tip, count: 16, color: THEME.puff, speed: 2.6, dir, spread: 1.3, size: 0.34, gravity: 0.6, drag: 5, life: 0.55 });
+    for (const color of SPRINKLES) this.particles.burst({ at: tip, count: 5, color, speed: 8, dir, spread: 0.45, shape: 'chip', spin: true, size: 0.1, gravity: -6, life: 0.6 });
+    if (!motion.calm) { this.kick.set(-ux, -uy).multiplyScalar(0.22); this.shake(0.18); }
+  }
+  /** Level clear: a giant stamp, a rainbow sweep and the alien choir in the scene, bottom-up volleys, confetti, a tally. */
+  private celebrate(core?: GameCore) {
+    this.partyAt = this.now; this.partyLevel = core?.rules.level.pegs; this.nextVolley = 0;
+    this.fireworks = PARTY_SECONDS; this.nextFirework = 0.35;
+    this.shake(0.7); this.zoomTo(5, 6.5, 0.12);
+    this.shouts.shout(THEME.clearStamp.text, 13, this.now, THEME.clearStamp.flavour, 'big party');
+    if (core) {
+      const pay = Math.max(0, core.rules.balls - RULES.levelBalls) * RULES.unusedBallPay;
+      this.tallyFrom = core.rules.score - pay;
+      this.shouts.tally([`UNUSED BALLS +${pay.toLocaleString('en-US')}`, `+${RULES.levelBalls} BALLS`]);
+    }
+    for (let i = 0; i < 6; i++) this.particles.burst({ at: { x: 0.8 + i * 1.7, y: 0.6, z: 0.7 }, count: 30, color: SPRINKLES[i % SPRINKLES.length]!,
+      speed: 3, dir: { x: 0, y: -1, z: 0 }, spread: 0.9, shape: 'chip', spin: true, size: 0.15, gravity: -2.5, drag: 1.2, life: 2.6 });
+  }
+  private updateParty(core: GameCore, dt: number) {
+    const u = this.backdrop.uniforms;
+    const t = this.now - this.partyAt;
+    const on = core.rules.phase === 'level-clear' && this.partyLevel === core.rules.level.pegs;
+    u.uParty.value += ((on ? 1 : 0) - u.uParty.value) * Math.min(1, dt * 4);
+    u.uPartyTime.value = t;
+    if (on) this.shouts.tallyScore(Math.round(this.tallyFrom + (core.rules.score - this.tallyFrom) * Math.min(1, t / 1.2)));
+    if (!on || t > PARTY_SECONDS) return;
+    // Bottom-up volleys of sprinkle rockets, one every 0.3 s across the floor.
+    this.nextVolley -= dt;
+    if (this.nextVolley <= 0) {
+      this.nextVolley = 0.3;
+      const n = Math.floor(t / 0.3);
+      const x = 1 + (n * 3.7) % 8;
+      this.particles.burst({ at: { x, y: -12.8, z: 0.7 }, count: 18, color: SPRINKLES[n % SPRINKLES.length]!, speed: 13, dir: { x: (5 - x) * 0.05, y: 1, z: 0 },
+        spread: 0.18, shape: 'chip', spin: true, size: 0.13, gravity: -12, drag: 0.6, life: 1.1 });
+    }
   }
   private updateGuide(core: GameCore) {
     this.guide.visible = core.rules.phase === 'aim';
@@ -161,12 +217,13 @@ export class Stage {
     mesh.setMatrixAt(i, this.dummy.matrix);
   }
   private newLevel(pegs: Peg[]) {
-    const first = !this.pegLevel;
+    // Only the step from a cleared field to the next one gets the wipe (not a new run or a continue).
+    const next = this.lastPhase === 'level-clear';
     this.pegLevel = pegs;
     this.trails.clear(); this.flash.clear(); this.guideAngle = 100;
-    this.fireworks = 0; this.trauma = 0; this.punch = 0;
+    this.fireworks = 0; this.trauma = 0; this.punch = 0; this.partyLevel = undefined;
     this.shouts.reset();
-    if (!first) this.shouts.levelWipe();
+    if (next) this.shouts.levelWipe();
   }
   /** Scene reactions: backdrop uniforms, shouts and character moods. */
   private react(core: GameCore, realTime: number, dt: number) {
@@ -219,34 +276,47 @@ export class Stage {
     const state = core.rules;
     if (this.pegLevel !== state.level.pegs) this.newLevel(state.level.pegs);
     this.react(core, realTime, dt);
+    this.updateParty(core, dt);
     const pieces = this.pieces;
     pieces.begin();
+    // During the clear party the leftover candies pop away one by one, so the choir and the tally own the field.
+    const party = state.phase === 'level-clear' && this.partyLevel === state.level.pegs ? this.now - this.partyAt : -1;
     for (const p of state.level.pegs) {
       if (p.removed) continue;
+      const gone = party < 0 ? 1 : 1 - Math.min(1, Math.max(0, (party - 0.15 - ((p.id * 0.618) % 1) * 0.6) * 5));
+      if (gone <= 0) continue;
       const flash = this.flash.get(p.id) ?? 0;
       const w = wobble(flash) * 0.45;
       const pulse = p.color === 'purple' && !motion.calm ? 1 + Math.sin(realTime * 4) * 0.06 : 1;
       const seed = (p.id * 0.618) % 1;
-      if (p.x2 === undefined) pieces.add(p.x, p.y, p.radius * pulse, 0, 1 + w, 1 - w, PEG_INDEX[p.color], p.lit, flash, seed);
+      if (p.x2 === undefined) pieces.add(p.x, p.y, p.radius * pulse * gone, 0, 1 + w, 1 - w, PEG_INDEX[p.color], p.lit, flash, seed);
       else {
         const half = Math.hypot(p.x2 - p.x, p.y2! - p.y) / 2;
-        pieces.add((p.x + p.x2) / 2, (p.y + p.y2!) / 2, p.radius, Math.atan2(p.y2! - p.y, p.x2 - p.x), 1 + w * 0.3, 1 - w,
+        pieces.add((p.x + p.x2) / 2, (p.y + p.y2!) / 2, p.radius * gone, Math.atan2(p.y2! - p.y, p.x2 - p.x), 1 + w * 0.3, 1 - w,
           PEG_INDEX[p.color], p.lit, flash, seed, half / p.radius);
       }
     }
-    // Balls stretch along their velocity, with speed lines behind fast ones and a dotted trail.
+    // Comets stretch along their velocity, with speed lines behind fast ones (and always just after launch) and a
+    // sprinkle tail.
     let trailCount = 0, lineCount = 0;
+    const launching = this.now - this.launchAt < LAUNCH_SECONDS;
     for (const ball of core.physics.balls) {
       const speed = Math.hypot(ball.vx, ball.vy), angle = Math.atan2(ball.vy, ball.vx);
       const stretch = Math.min(0.45, speed * 0.025);
       pieces.add(ball.x, ball.y, ball.radius, angle, 1 + stretch, 1 - stretch * 0.6, BALL_INDEX, false, 0, 0);
       const history = this.trails.get(ball.id) ?? [];
-      history.unshift({ x: ball.x, y: ball.y }); history.length = Math.min(18, history.length); this.trails.set(ball.id, history);
+      history.unshift({ x: ball.x, y: ball.y }); history.length = Math.min(22, history.length); this.trails.set(ball.id, history);
       history.forEach((p, i) => {
-        if (i > 1 && i % 2 === 0 && trailCount < 160) { const r = ball.radius * 0.55 * (1 - i / 18); this.place(this.trail, trailCount++, p.x, p.y, r, r); }
+        if (i < 2 || trailCount >= 160) return;
+        // Tail: sprinkles in candy colours that wiggle off the path and shrink, faster balls trail longer.
+        const fade = 1 - i / 22, wig = motion.calm ? 0 : Math.sin(i * 2.1 + realTime * 9) * 0.06 * (i / 22);
+        const r = ball.radius * (0.62 * fade + 0.08);
+        const c = this.trailColor.setHex(i % 4 === 0 ? CREAM : SPRINKLES[(i + ball.id) % SPRINKLES.length]!);
+        this.place(this.trail, trailCount, p.x + wig, p.y - wig, r, r);
+        this.trail.setColorAt(trailCount++, state.overtime ? c.lerp(this.hot, 0.5) : c);
       });
-      if (speed > 7 && lineCount + SPEED_LINES <= 64) {
-        const ux = ball.vx / speed, uy = ball.vy / speed, length = Math.min(1.6, speed * 0.07);
+      if ((speed > 7 || launching) && lineCount + SPEED_LINES <= 64) {
+        const ux = ball.vx / speed, uy = ball.vy / speed, length = Math.min(1.6, speed * 0.07) * (launching ? 1.5 : 1);
         for (let i = 0; i < SPEED_LINES; i++) {
           const side = (i / (SPEED_LINES - 1) - 0.5) * ball.radius * 3.2;
           const back = ball.radius * 2.2 + length / 2 + ((i * 0.37 + realTime * 3) % 1) * 0.25;
@@ -256,15 +326,15 @@ export class Stage {
     }
     for (const id of this.trails.keys()) if (!core.physics.balls.some(b => b.id === id)) this.trails.delete(id);
     pieces.end();
-    this.trail.count = trailCount; this.trail.instanceMatrix.needsUpdate = true;
+    this.trail.count = trailCount; this.trail.instanceMatrix.needsUpdate = true; this.trail.instanceColor!.needsUpdate = true;
     this.lines.count = lineCount; this.lines.instanceMatrix.needsUpdate = true;
     for (const [id, value] of this.flash) this.flash.set(id, Math.max(0, value - dt * 3.2));
     // Launcher: recoil squash on fire; catcher: waddle, gulp squash.
-    this.recoil = Math.max(0, this.recoil - dt * 4);
+    this.recoil = Math.max(0, this.recoil - dt * 3);
     const r = wobble(this.recoil);
     this.launcher.rotation.z = core.angle;
-    this.launcherFace.mesh.position.y = -0.12 + this.recoil * 0.25;
-    this.launcherFace.mesh.scale.set(1 + r * 0.25, 1 - r * 0.25, 1);
+    this.launcherFace.mesh.position.y = -0.12 + this.recoil * this.recoil * 0.4;
+    this.launcherFace.mesh.scale.set(1 + r * 0.42, 1 - r * 0.36, 1);
     this.launcher.visible = state.phase !== 'clearing';
     this.gulp = Math.max(0, this.gulp - dt * 2.5);
     const g = wobble(this.gulp) * 0.4;
@@ -272,14 +342,19 @@ export class Stage {
     this.catcher.rotation.z = motion.calm ? 0 : Math.sin(realTime * 9) * 0.06;
     this.catcherFace.mesh.scale.set(1 + g, 1 - g, 1);
     this.catcher.visible = !state.overtime;
-    for (const label of this.bucketLabels) label.hidden = !state.overtime;
+    const buckets = state.overtime && (state.phase === 'flight' || state.phase === 'clearing');
+    for (const label of this.bucketLabels) label.hidden = !buckets;
     this.updateGuide(core);
     if (this.fireworks > 0) {
+      // Fireworks burst where the volleys peak: a sprinkle ring plus cream sparks.
       this.fireworks -= dt; this.nextFirework -= dt;
       if (this.nextFirework <= 0) {
         const n = Math.floor(this.fireworks * 10);
-        this.particles.burst({ at: { x: 1.5 + (n * 2.3 % 7), y: -(2 + (n * 1.7 % 7)), z: 0.6 }, count: 28, color: [0xffd64a, 0xff8fb0, 0x5fe0b4][n % 3]!, speed: 6, shape: 'chip', spin: true, size: 0.14, life: 0.9 });
-        this.nextFirework = 0.18;
+        const at = { x: 1.3 + (n * 2.3 % 7.4), y: -(2 + (n * 1.7 % 6)), z: 0.6 };
+        this.particles.burst({ at, count: 34, color: SPRINKLES[n % SPRINKLES.length]!, speed: 6, shape: 'chip', spin: true, size: 0.14, life: 1 });
+        this.particles.burst({ at, count: 12, color: CREAM, speed: 3.5, size: 0.12, life: 0.6 });
+        if (!motion.calm) this.shake(0.12);
+        this.nextFirework = 0.16;
       }
     }
     this.particles.update(dt, this.camera);
@@ -292,13 +367,14 @@ export class Stage {
     this.trauma = Math.max(0, this.trauma - dt * 1.4);
     this.punch = Math.max(0, this.punch - dt * 0.8);
     const s = motion.calm ? 0 : this.trauma * this.trauma * MAX_SHAKE;
+    this.kick.multiplyScalar(Math.exp(-dt * 14));
     const approach = core.lastApproach ? 0.14 : 0;
     const zoom = 1 + approach + this.punch;
     this.camera.zoom += (zoom - this.camera.zoom) * Math.min(1, dt * 10);
     const pull = 1 - 1 / this.camera.zoom;
     const fx = this.punch > 0.001 ? this.focus.x : 5, fy = this.punch > 0.001 ? this.focus.y : 6.5;
-    this.camera.position.x = 5 + (fx - 5) * pull + (Math.sin(t * 71) + Math.sin(t * 37) * 0.5) * s;
-    this.camera.position.y = -6.5 - (fy - 6.5) * pull + (Math.cos(t * 83) + Math.cos(t * 29) * 0.5) * s * 0.7;
+    this.camera.position.x = 5 + (fx - 5) * pull + (Math.sin(t * 71) + Math.sin(t * 37) * 0.5) * s + this.kick.x;
+    this.camera.position.y = -6.5 - (fy - 6.5) * pull + (Math.cos(t * 83) + Math.cos(t * 29) * 0.5) * s * 0.7 - this.kick.y;
     this.camera.rotation.z = Math.sin(t * 47) * s * 0.06;
     this.camera.updateProjectionMatrix();
     this.camera.updateMatrixWorld();

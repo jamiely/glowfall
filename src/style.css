@@ -79,7 +79,13 @@ h1 span { display: block; color: var(--hot); transform: rotate(8deg) translateX(
 .high-scores li span { color: var(--mint); letter-spacing: .1em; }
 .high-scores strong { float: right; color: var(--pop); }
 .instructions { font-size: clamp(11px, 1.8vw, 21px); line-height: 2.3; margin-top: 26px; color: var(--cream); -webkit-text-stroke: .2em var(--ink); paint-order: stroke fill; }
-.overlay[data-kind='level-clear'] .overlay-card { background: #2b1533a8; }
+/* During the clear party the card waits off to the bottom so the stamp, choir and tally own the field. */
+.overlay[data-kind='level-clear'] { place-items: end center; padding-bottom: 27%; }
+/* The button is ignored for the first 1.5 s of the party (app.ts), so the prompt only appears then. */
+.overlay[data-kind='level-clear'] .overlay-action { animation: appear .3s ease-out 1.5s both, pulse .5s ease-in-out 1.8s infinite alternate; }
+@keyframes appear { from { opacity: 0; transform: scale(.6); } }
+.overlay[data-kind='level-clear'] .overlay-card { background: none; border: 0; box-shadow: none; padding: 0; }
+.overlay[data-kind='level-clear'] h1, .overlay[data-kind='level-clear'] .eyebrow, .overlay[data-kind='level-clear'] p { display: none; }
 .debug-readout { position: fixed; bottom: 3px; left: 5px; font: 9px monospace; color: #b48fc4; pointer-events: none; z-index: 5; }
 .bucket-label { position: absolute; z-index: 1; bottom: 4.5%; transform: translateX(-50%); font-size: clamp(12px, 2vw, 26px); color: var(--cream);
   -webkit-text-stroke: .22em var(--ink); paint-order: stroke fill; }
@@ -93,12 +99,25 @@ h1 span { display: block; color: var(--hot); transform: rotate(8deg) translateX(
 .shout span { display: inline-block; margin-top: .25em; padding: .2em .5em .1em; font: 400 clamp(14px, 3vw, 32px) var(--display); color: var(--cream);
   background: var(--hot); border: 4px solid var(--ink); border-radius: 10px; transform: rotate(calc(var(--tilt) * -1.6)); box-shadow: 5px 6px 0 var(--ink); }
 .shout.big b { color: var(--orange); }
+/* The clear stamp is the one giant shout: it holds for 2 s while the choir sings. */
+.shout.party { animation-duration: 2s; top: 22% !important; }
+.shout.party b { font-size: min(calc(150vw / var(--len) / 1.25), 15vh, 140px); color: var(--pop); text-shadow: .07em .09em 0 var(--ink), -.05em -.05em 0 var(--hot); }
+
+/* Clear tally: the score counts up under the stamp; the paying lines drop in one by one. */
+.tally { position: absolute; z-index: 3; left: 50%; top: 40%; transform: translateX(-50%); text-align: center; pointer-events: none; }
+.tally strong { display: block; font-size: clamp(28px, 7vw, 76px); color: var(--cream); }
+.tally ul { list-style: none; margin: .4em 0 0; padding: 0; }
+.tally li { display: inline-block; margin: .2em .3em; padding: .3em .7em .2em; font-size: clamp(11px, 2.2vw, 24px); color: var(--ink); background: var(--mint); border: 4px solid var(--ink);
+  border-radius: 10px; box-shadow: 4px 5px 0 var(--ink); transform: rotate(calc(-3deg + var(--i) * 6deg)); }
+.tally.go strong { animation: tally-in .5s cubic-bezier(.2, 1.6, .4, 1) .5s both; }
+.tally.go li { animation: tally-in .45s cubic-bezier(.2, 1.6, .4, 1) both; animation-delay: calc(.8s + var(--i) * .25s); }
+@keyframes tally-in { from { opacity: 0; transform: translateY(40%) scale(.4); } }
 @keyframes shout { 0% { transform: translate(-50%, -50%) rotate(var(--tilt)) scale(2.4, .4); opacity: 0; } 14% { transform: translate(-50%, -50%) rotate(var(--tilt)) scale(.85, 1.2); opacity: 1; }
   26%, 78% { transform: translate(-50%, -50%) rotate(var(--tilt)) scale(1); opacity: 1; } 100% { transform: translate(-50%, -62%) rotate(var(--tilt)) scale(1.1, .9); opacity: 0; } }
 
 /* Overtime cut-in: a slanted striped band with a shouting face, on the half away from the ball. */
 .cutin { position: absolute; z-index: 2; left: 0; right: 0; top: 1%; pointer-events: none; }
-.cutin.low { top: auto; bottom: 18%; }
+.cutin.low { top: auto; bottom: 3%; }
 .cutin-band { display: flex; align-items: center; gap: 4%; height: clamp(80px, 13vw, 160px); padding: 0 6%; transform: skewY(-7deg);
   background: repeating-linear-gradient(100deg, var(--hot) 0 26px, #ff3f7a 26px 52px); border-block: 7px solid var(--ink); box-shadow: 0 0 0 5px var(--pop); }
 .cutin.go .cutin-band { animation: cutin .45s cubic-bezier(.2, 1.4, .4, 1) both, cutout .3s ease-in 1.7s forwards; }
@@ -121,6 +140,7 @@ h1 span { display: block; color: var(--hot); transform: rotate(8deg) translateX(
 /* Calm motion (R, or prefers-reduced-motion): no wobble, shake, spinning or sliding. Fades stay. */
 html[data-motion=calm] *, html[data-motion=calm] *::before, html[data-motion=calm] *::after { animation-name: none !important; }
 html[data-motion=calm] .shout { animation: calm-fade 1s linear forwards !important; }
+html[data-motion=calm] .shout.party { animation-duration: 2s !important; }
 html[data-motion=calm] .wipe.go { animation: calm-wipe .9s linear forwards !important; transform: none; }
 html[data-motion=calm] .cutin.go .cutin-band { animation: calm-fade 2s linear forwards !important; }
 @keyframes calm-fade { 0% { opacity: 0; } 10%, 80% { opacity: 1; } 100% { opacity: 0; } }

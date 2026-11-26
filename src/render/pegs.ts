@@ -1,23 +1,26 @@
 import * as THREE from 'three';
-import { PEG_HUE_GLSL } from './palette';
+import { PEG_HUE_GLSL } from './theme';
 
 const vertex = /* glsl */ `
-attribute vec4 aData; // colour index (5 = ball), lit, flash, seed
-attribute float aLen; // capsule half-length in radius units (0 = circle)
+attribute vec4 aData; // colour index (5 = comet), lit, flash, seed
+attribute float aLen; // capsule half-length in radius units (0 = round candy)
 varying vec2 vQ;
 varying vec4 vData;
 varying float vLen;
 void main() {
-  const float pad = 1.65;
+  const float pad = 1.9;
   vQ = position.xy * vec2(aLen + pad, pad);
   vData = aData; vLen = aLen;
   gl_Position = projectionMatrix * viewMatrix * modelMatrix * instanceMatrix * vec4(vQ, 0.0, 1.0);
 }`;
 
 /*
- * Pegs, bricks and the ball in one instanced draw call. A piece is a flat disc or capsule with a thick ink outline
- * and a face. Unlit: calm dot eyes. Lit: cream inside a ring of its own colour, screaming. Oranges are angry, with a
- * cream sticker edge, so they are always the targets.
+ * Every candy, candy stick and the comet in one instanced draw call. Each candy is a flat shape (signed distance, in
+ * units of the physics radius) with a thick ink outline and a face:
+ *   mint (blue): a swirled disc;  bonbon (orange): a wrapped sweet with twists, a thick outline, a cream sticker edge
+ *   and angry brows, so it is always the target;  jellybean (purple);  gumdrop (green): a sugared dome;
+ *   rock candy (steel): a faceted crystal;  candy stick (brick): a striped capsule.
+ * Lit candies turn cream inside a ring of their own colour and scream.
  */
 const fragment = /* glsl */ `
 uniform float uTime, uCalm;
@@ -27,30 +30,60 @@ varying float vLen;
 const vec3 INK = vec3(43.0, 21.0, 51.0) / 255.0;
 const vec3 CREAM = vec3(255.0, 246.0, 222.0) / 255.0;
 const vec3 MOUTH = vec3(196.0, 34.0, 72.0) / 255.0;
+const float TAU = 6.2831853;
 float aa(float d) { float w = fwidth(d) * 0.75; return 1.0 - smoothstep(-w, w, d); }
 float ellipse(vec2 p, vec2 ab) { return (length(p / ab) - 1.0) * min(ab.x, ab.y); }
+float hexagon(vec2 p, float r) { p = abs(p); return max(p.x * 0.866 + p.y * 0.5, p.y) - r; }
 ${PEG_HUE_GLSL}
+float shape(vec2 q, float idx) {
+  if (vLen > 0.0) return length(vec2(max(abs(q.x) - vLen, 0.0), q.y)) - 1.0;
+  if (idx > 0.5 && idx < 1.5) { // bonbon: round sweet plus two twisted wrapper ends
+    float x = abs(q.x);
+    float twist = max(max(abs(q.y) - (x - 0.72) * 0.85, x - 1.42), 0.72 - x);
+    return min(length(q) - 0.92, twist);
+  }
+  if (idx > 1.5 && idx < 2.5) return ellipse(q + vec2(0.0, 0.12 * (1.0 - q.x * q.x)), vec2(1.12, 0.8)); // jellybean
+  if (idx > 2.5 && idx < 3.5) return max(length(q - vec2(0.0, 0.12)) - 1.0, q.y - 0.78);                   // gumdrop
+  if (idx > 3.5 && idx < 4.5) return hexagon(q, 0.9);                                                         // rock candy
+  return length(q) - 1.0;
+}
 void main() {
   vec2 q = vec2(vQ.x, -vQ.y); // y down, like the field
   float idx = vData.x, lit = vData.y, flash = vData.z, seed = vData.w;
-  bool orange = idx > 0.5 && idx < 1.5, steel = idx > 3.5 && idx < 4.5, ball = idx > 4.5;
-  float r = length(vec2(max(abs(q.x) - vLen, 0.0), q.y));
-  float outline = ball ? 0.34 : orange ? 0.34 : 0.26;
-  float sticker = 1.0 + outline + (orange ? 0.2 : 0.0);
-  if (r > sticker + 0.08) discard;
-  vec3 col = mix(CREAM, INK, aa(r - 1.0 - outline));
-  float alpha = aa(r - sticker);
+  bool orange = idx > 0.5 && idx < 1.5 && vLen == 0.0, ball = idx > 4.5;
   if (ball) {
-    col = mix(col, vec3(1.0), aa(r - 1.0));
-    col = mix(col, CREAM, aa(length(q - vec2(0.3, 0.32)) - 0.5) * 0.8);
-    gl_FragColor = vec4(col, alpha);
+    // Comet head: cream with a four-point star glint.
+    float r = length(q);
+    if (r > 1.45) discard;
+    vec3 col = mix(INK, vec3(1.0), aa(r - 1.0));
+    vec2 s = abs(q - vec2(-0.2, -0.2));
+    float star = min(max(s.x * 4.0, s.y) , max(s.x, s.y * 4.0)) - 0.42;
+    col = mix(col, vec3(1.0, 0.86, 0.45), aa(star) * aa(r - 1.0));
+    gl_FragColor = vec4(col, aa(r - 1.34));
     return;
   }
+  float d = shape(q, idx);
+  float outline = orange ? 0.32 : 0.24;
+  float sticker = outline + (orange ? 0.2 : 0.0);
+  if (d > sticker + 0.08) discard;
   vec3 base = pegHue(idx);
-  col = mix(col, base, aa(r - 1.0));
-  if (lit > 0.5) col = mix(col, CREAM, aa(r - 0.7));        // coloured ring keeps the peg's identity
-  else col = mix(col, mix(base, vec3(1.0), 0.45), aa(length(q - vec2(-0.38 - vLen * 0.8, -0.42)) - 0.22)); // shine
-  col = mix(col, vec3(1.0), smoothstep(0.55, 0.9, flash) * aa(r - 1.0));
+  vec3 col = mix(CREAM, INK, aa(d - outline));
+  col = mix(col, base, aa(d));
+  if (lit > 0.5) col = mix(col, CREAM, aa(d + 0.3)); // a ring of its own colour keeps the candy's identity
+  else {
+    // Candy patterns, kept light so the hue still reads at a glance.
+    vec3 light = mix(base, vec3(1.0), 0.32);
+    float a = atan(q.y, q.x), r = length(q);
+    float pattern = 0.0;
+    if (vLen > 0.0) pattern = step(0.5, fract((q.x - q.y) * 0.9));                                     // stick stripes
+    else if (idx < 0.5) pattern = step(0.62, fract(a / TAU * 6.0 + r * 0.45)) * step(r, 0.88);            // mint swirl
+    else if (orange) pattern = step(0.72, abs(q.x)) * step(0.5, fract(q.y * 3.0 + q.x * 1.5));          // wrapper folds
+    else if (idx > 2.5 && idx < 3.5) pattern = step(length(fract(q * 2.6 + seed) - 0.5), 0.1);           // gumdrop sugar
+    else if (idx > 3.5) pattern = step(0.5, fract(a / TAU * 6.0 + 0.083)) * 0.7;                         // crystal facets
+    col = mix(col, light, pattern * aa(d + 0.06));
+    col = mix(col, mix(base, vec3(1.0), 0.6), aa(length(q - vec2(-0.38 - vLen * 0.8, -0.42)) - 0.18)); // shine
+  }
+  col = mix(col, vec3(1.0), smoothstep(0.55, 0.9, flash) * aa(d));
   vec2 f = q - vec2(0.0, 0.05);
   if (lit > 0.5) {
     for (int i = 0; i < 2; i++) {
@@ -63,15 +96,16 @@ void main() {
     float m = ellipse(f - vec2(0.0, 0.32), vec2(0.26 + wob, 0.3 - wob));
     col = mix(col, INK, aa(m - 0.05));
     col = mix(col, MOUTH, aa(m + 0.05));
-  } else if (steel) {
+  } else if (idx > 3.5) {
+    // Rock candy: unbothered, flat lid eyes and a flat mouth.
     for (int i = 0; i < 2; i++) col = mix(col, INK, aa(max(abs(f.x - (float(i) * 0.7 - 0.35)) - 0.17, abs(f.y + 0.18) - 0.06)));
     col = mix(col, INK, aa(max(abs(f.x) - 0.26, abs(f.y - 0.32) - 0.05)));
   } else {
     float blink = step(0.97, fract(uTime * 0.31 + seed));
     for (int i = 0; i < 2; i++) {
       vec2 e = f - vec2(float(i) * 0.66 - 0.33, -0.12);
-      float d = blink > 0.5 ? max(abs(e.x) - 0.13, abs(e.y) - 0.035) : length(e / vec2(1.0, 1.3)) - 0.12;
-      col = mix(col, INK, aa(d));
+      float de = blink > 0.5 ? max(abs(e.x) - 0.13, abs(e.y) - 0.035) : length(e / vec2(1.0, 1.3)) - 0.12;
+      col = mix(col, INK, aa(de));
       if (orange) {
         vec2 b = e - vec2(0.0, -0.3);
         float t = (float(i) - 0.5) * -0.9;
@@ -81,10 +115,10 @@ void main() {
     }
     col = mix(col, INK, aa(max(abs(length(f - vec2(0.0, 0.1)) - 0.28) - 0.05, 0.12 - f.y)));
   }
-  gl_FragColor = vec4(col, alpha);
+  gl_FragColor = vec4(col, aa(d - sticker));
 }`;
 
-/** One instanced mesh for every peg, brick and ball. */
+/** One instanced mesh for every candy, candy stick and comet. */
 export class Pieces {
   readonly mesh: THREE.InstancedMesh;
   readonly material: THREE.ShaderMaterial;

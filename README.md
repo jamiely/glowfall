@@ -1,10 +1,10 @@
 # Glowfall
 
-A one-button, neon peg-clearing arcade game. Time the swinging launcher, light every orange target, and catch a free ball on the way down. Original visuals and synthesized sound; no external assets.
+A one-button, Cosmic Candy Galaxy peg-clearing arcade game. Time the swinging gumball launcher, scream at every orange bonbon, and catch a free comet on the way down. Original procedural visuals, a bundled OFL display font (Dela Gothic One) and synthesized sound; no other external assets. See [docs/ART_DIRECTION.md](docs/ART_DIRECTION.md) for the look.
 
 | Portrait · 1050 × 1680 | Landscape · 1680 × 1050 |
 | --- | --- |
-| <img src="docs/media/portrait.png" width="315" alt="Portrait mid-shot: glowing orange pegs, ball trails, score above and orange meter below"> | <img src="docs/media/landscape.png" width="600" alt="Landscape mid-shot: centred neon field with score and target panels at the sides"> |
+| <img src="docs/media/portrait.png" width="315" alt="Portrait mid-shot: candy pegs with faces over a gummy moon, score above and orange meter below"> | <img src="docs/media/landscape.png" width="600" alt="Landscape mid-shot: centred candy field with score and target panels at the sides"> |
 
 ## Run
 
@@ -26,6 +26,7 @@ The root `index.html` is the Vite source entry, not the standalone build. `?seed
 - **Hold Space** during flight for ×2 fast-forward. Auto-repeated keydowns never fire another ball.
 - **C:** adds one credit per press in credit mode; ignored in free play. Held/repeated inputs, including JoyToKey repeats without the browser repeat flag, never add extra credits. A JoyToKey hold-to-exit mapping belongs outside the game.
 - **F11:** toggle fullscreen. Desktop **`--fullscreen`** starts fullscreen; desktop **Escape** quits. In the browser, Escape leaves browser fullscreen.
+- **R:** calm motion: no shake, zoom punches, spinning, wobble or jitter. It follows the system's reduce-motion setting until toggled, then the choice is remembered; the HUD shows `R · WILD` or `R · CALM`.
 - **M** or **SOUND ON/OFF:** mute is remembered. Audio unlocks on the first input. Synthesized music adds layers at ×5 and ×10; the last orange gets a drum roll and Overtime a finale.
 
 Start with 10 balls. Blue pegs pay 10, orange 100, purple 500. The purple relocates each shot. Orange tiers increase the multiplier at 10/15/19/22 to ×2/×3/×5/×10. Lit pegs pop in hit order when the shot ends. Long falls, peg streaks and catches award style bonuses. A 25,000-point shot awards one free ball; each catcher catch awards another.
@@ -89,10 +90,13 @@ The dependency versions follow Neon Reef. `npm audit` currently reports six mode
 - `src/game.ts`: platform-independent coordinator; applies physical hits and powers, resolves shots, and emits presentation cues.
 - `src/rules/arcade.ts`: pure initials, credit, continue, top-ten and attract state machines; `src/attract.ts` drives a seeded demo through the real core.
 - `src/levels/*.json`, `src/levels/index.ts`: twelve authored layouts in four acts (rows and rings; bricks and steel; rotating rings and sliding rails; mixes), `updateLevelMotion` for moving pegs; after level 12 a run continues from level 4. Also orange candidate IDs, seeded colours, and bounds/overlap validation. IDs expand in row → ring → brick → steel order; `orangeSpots` explicitly marks eligible IDs.
-- `src/render/stage.ts`: orthographic Three.js, instanced pegs, bloom/output pass, launcher, predictive dotted guide, trails, hit sparks, ordered pops, floating scores and basic Overtime buckets.
+- `src/render/stage.ts`: orthographic Three.js stage: one instanced pass for every candy and comet, predictive guide, sprinkle tail, speed lines, trauma shake, zoom punches, launch and clear celebrations, Overtime buckets. Rendering never changes game state.
+- `src/render/theme.ts`: every Cosmic Candy colour and the clear choir in one object. `backdrop.ts`: the four act scenes and the title in one fullscreen shader (one draw call). `pegs.ts`: candy shapes and faces. `characters.ts`: launcher and catcher critters. `shouts.ts`: comic stamps, Overtime cut-in, clear tally, level wipe. `motion.ts`: calm motion (R; follows `prefers-reduced-motion`).
+- `src/render/juice/`: `ParticlePool` and `PopupPool`, copied from Coin Quake and adapted.
+- `src/fonts/`: Dela Gothic One, subset by `scripts/subset-font.py` to the characters the game uses, with its OFL licence.
 - `src/ui/hud.ts`, `src/style.css`: portrait top/bottom bands; centred landscape field with side panels.
 - `src/audio/sound.ts`: Web Audio synthesis: FM peg bells, steel clanks, power stingers, sweep ticks, catcher/free-ball/tally sounds and a layered lookahead music sequencer.
-- `src/app.ts`, `src/main.ts`: fixed-step accumulator, one-button input, fast-forward, layout and browser bootstrap. Hidden tabs pause rather than accumulate simulation debt.
+- `src/app.ts`, `src/main.ts`: fixed-step accumulator, one-button input (ignored for 1.5 s after a level clear so the celebration plays), fast-forward, the calm-motion key, layout and browser bootstrap. Hidden tabs pause rather than accumulate simulation debt.
 - `electron/`, `scripts/`, `.github/workflows/`: offline desktop shell, smoke/dev/capture tooling and Windows releases.
 
 See [GAME_DESIGN.md](GAME_DESIGN.md) for the full design. Bounce/gravity, green locations, guide lengths, ball economy and Overtime rewards are initial tuning values, not cabinet playtest results.

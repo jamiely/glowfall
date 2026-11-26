@@ -25,6 +25,9 @@ const portrait = `<svg viewBox="0 0 200 200" aria-hidden="true">
 export class Shouts {
   private cutin: HTMLDivElement;
   private wipe: HTMLDivElement;
+  private tallyEl: HTMLDivElement;
+  private tallyScoreEl: HTMLElement;
+  private tallyShown = -1;
   private shown = new Set<number>();
   private flavour = 0;
   /** The field band the live shout covers, for keeping popups clear of it. */
@@ -38,12 +41,16 @@ export class Shouts {
     this.wipe.className = 'wipe'; this.wipe.hidden = true;
     this.wipe.innerHTML = '<b>NEXT!!</b><span>つぎ、いくぞー!</span>';
     this.wipe.addEventListener('animationend', () => { this.wipe.hidden = true; });
-    root.append(this.cutin, this.wipe);
+    this.tallyEl = document.createElement('div');
+    this.tallyEl.className = 'tally'; this.tallyEl.hidden = true;
+    this.tallyEl.innerHTML = '<strong></strong><ul></ul>';
+    this.tallyScoreEl = this.tallyEl.querySelector('strong')!;
+    root.append(this.cutin, this.wipe, this.tallyEl);
   }
   /** Shout on the half of the field away from `ballY` (field units, y down). */
-  shout(text: string, ballY: number, now: number, flavour?: string, kind = '') {
+  shout(text: string, ballY: number, now: number, flavour?: string, kind = '', at?: number) {
     for (const el of this.root.querySelectorAll('.shout')) el.remove();
-    const y = ballY < 6.5 ? ROWS.lower : ROWS.upper;
+    const y = at ?? (ballY < 6.5 ? ROWS.lower : ROWS.upper);
     const el = document.createElement('div');
     el.className = `shout ${kind}`;
     const tilt = (this.flavour % 2 ? 1 : -1) * (4 + (this.flavour * 3) % 5);
@@ -53,8 +60,8 @@ export class Shouts {
     el.innerHTML = `<b>${text}</b><span>${flavour ?? FLAVOUR[this.flavour % FLAVOUR.length]}</span>`;
     this.flavour++;
     this.root.append(el);
-    el.addEventListener('animationend', () => el.remove());
-    this.band = { y, until: now + SHOUT_SECONDS };
+    el.addEventListener('animationend', e => { if (e.target === el) el.remove(); });
+    this.band = { y, until: now + SHOUT_SECONDS * (kind.includes('party') ? 2 : 1) };
   }
   /** Cheer at hit-count milestones within a shot. Returns true when a new tier fired. */
   hits(count: number, ballY: number, now: number): boolean {
@@ -66,8 +73,10 @@ export class Shouts {
   }
   overtime(ballY: number, now: number) {
     this.shown.add(5).add(10).add(15).add(20);
-    this.shout('OVERTIME!!!', ballY, now, 'ラストチャンス!', 'big');
-    this.cutin.classList.toggle('low', ballY < 6.5);
+    // Both go on the half away from the ball: the cut-in on the outer edge, the stamp nearer the middle.
+    const low = ballY < 6.5;
+    this.shout('OVERTIME!!!', ballY, now, 'ラストチャンス!', 'big', low ? 7.9 : 4.6);
+    this.cutin.classList.toggle('low', low);
     this.cutin.hidden = false;
     this.cutin.classList.remove('go'); void this.cutin.offsetWidth; this.cutin.classList.add('go');
   }
@@ -78,12 +87,24 @@ export class Shouts {
     if (!band || now > band.until || Math.abs(y - band.y) > HALF_HEIGHT) return y;
     return y < band.y ? band.y - HALF_HEIGHT : band.y + HALF_HEIGHT;
   }
+  /** The clear tally: the score counting up, with the lines that pay into it. */
+  tally(lines: string[]) {
+    this.tallyEl.querySelector('ul')!.innerHTML = lines.map((line, i) => `<li style="--i:${i}">${line}</li>`).join('');
+    this.tallyShown = -1;
+    this.tallyEl.hidden = false;
+    this.tallyEl.classList.remove('go'); void this.tallyEl.offsetWidth; this.tallyEl.classList.add('go');
+  }
+  tallyScore(score: number) {
+    if (score === this.tallyShown) return;
+    this.tallyShown = score;
+    this.tallyScoreEl.textContent = String(score).padStart(7, '0');
+  }
   levelWipe() {
     this.wipe.hidden = false;
     this.wipe.classList.remove('go'); void this.wipe.offsetWidth; this.wipe.classList.add('go');
   }
   reset() {
     for (const el of this.root.querySelectorAll('.shout')) el.remove();
-    this.band = null; this.shown.clear(); this.hideCutin();
+    this.band = null; this.shown.clear(); this.hideCutin(); this.tallyEl.hidden = true;
   }
 }

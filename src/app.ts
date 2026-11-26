@@ -7,6 +7,8 @@ import { AttractCycle, ButtonLatch, ContinueOffer, Credits, InitialsEntry, addHi
 import { DemoPlayer } from './attract';
 import { motion } from './render/motion';
 
+const CLEAR_SKIP_SECONDS = 1.5;
+
 export class Game {
   readonly core: GameCore;
   readonly sound = new SoundEngine();
@@ -25,6 +27,7 @@ export class Game {
   private finalScore = 0;
   private last = 0;
   private accumulator = 0;
+  private clearAt = -Infinity;
 
   constructor(private root: HTMLElement, seed: number, debug = false) {
     this.core = new GameCore(seed);
@@ -98,6 +101,8 @@ export class Game {
       }
       return;
     }
+    // The clear celebration can only be skipped once it has had about 1.5 s to play.
+    if (this.core.rules.phase === 'level-clear' && this.now() - this.clearAt < CLEAR_SKIP_SECONDS) return;
     if (['title', 'game-over', 'complete'].includes(this.core.rules.phase)) {
       if (!this.credits.spend()) return;
       this.runFinished = false; this.saveCredits();
@@ -154,6 +159,7 @@ export class Game {
         this.demo?.update(PHYSICS.dt); core.step(); this.accumulator -= PHYSICS.dt;
       }
       for (const cue of core.drainCues()) {
+        if (cue.type === 'clear' && !this.demo) this.clearAt = now;
         this.stage.cue(cue);
         if (!this.demo) this.sound.cue(cue);
       }

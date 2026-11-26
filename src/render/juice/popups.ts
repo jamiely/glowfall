@@ -75,7 +75,9 @@ export class PopupPool {
     g.fillText(text, 256, 64);
     p.tex.needsUpdate = true;
     p.sprite.position.set(at.x, at.y, at.z);
-    p.baseScale.set(style.size * 4, style.size);
+    // Long text is drawn smaller to fit the canvas; scale the sprite up so its letters keep the asked height.
+    const fit = 96 / px;
+    p.baseScale.set(style.size * 4 * fit, style.size * fit);
     p.age = 0;
     p.life = style.life ?? 0.9;
     p.rise = style.rise ?? 0.9;
