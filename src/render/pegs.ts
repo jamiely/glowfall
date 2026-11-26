@@ -83,7 +83,9 @@ void main() {
     col = mix(col, light, pattern * aa(d + 0.06));
     col = mix(col, mix(base, vec3(1.0), 0.6), aa(length(q - vec2(-0.38 - vLen * 0.8, -0.42)) - 0.18)); // shine
   }
-  col = mix(col, vec3(1.0), smoothstep(0.55, 0.9, flash) * aa(d));
+  // Hit cue. Wild: a white flash. Calm: no flash; the outline turns gold while the candy swells (stage.ts).
+  if (uCalm > 0.5) col = mix(col, vec3(1.0, 0.84, 0.29), step(0.05, flash) * aa(d - outline) * (1.0 - aa(d)));
+  else col = mix(col, vec3(1.0), smoothstep(0.55, 0.9, flash) * aa(d));
   vec2 f = q - vec2(0.0, 0.05);
   if (lit > 0.5) {
     for (int i = 0; i < 2; i++) {

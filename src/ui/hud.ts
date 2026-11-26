@@ -79,9 +79,10 @@ export class Hud {
       const pop = motion.calm ? [{ color: '#fff6de' }, { color: '#ffd64a' }] :
         [{ transform: 'scale(1.8, .6) rotate(-8deg)', color: '#fff6de' }, { transform: 'scale(.85, 1.25) rotate(4deg)', offset: .45 }, { transform: 'none', color: '#ffd64a' }];
       this.multiplier.animate(pop, { duration: 500, easing: 'cubic-bezier(.2, 1.6, .4, 1)' });
-      this.orange.parentElement!.parentElement!.querySelector('.orange-meter')!.animate([
-        { filter: 'brightness(1.6)', transform: motion.calm ? 'none' : 'scaleY(1.5)' }, { filter: 'brightness(1)', transform: 'none' },
-      ], { duration: 500 });
+      // Wild: the meter flashes and stretches. Calm: no brightness flash, only a brief small swell.
+      this.orange.parentElement!.parentElement!.querySelector('.orange-meter')!.animate(motion.calm ?
+        [{ transform: 'scale(1.04)' }, { transform: 'none' }] :
+        [{ filter: 'brightness(1.6)', transform: 'scaleY(1.5)' }, { filter: 'brightness(1)', transform: 'none' }], { duration: 500 });
       this.lastMultiplier = g.multiplier;
     }
     this.balls.textContent = `● ${String(g.balls).padStart(2, '0')}`;

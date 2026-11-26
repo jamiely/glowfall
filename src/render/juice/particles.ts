@@ -31,6 +31,8 @@ const UP = new THREE.Vector3(0, 1, 0);
 export class ParticlePool {
   readonly mesh: THREE.InstancedMesh;
   live = 0;
+  /** Calm motion: confetti keeps falling but stops spinning, including bursts already in flight. */
+  still = false;
   private readonly pos: Float32Array;
   private readonly vel: Float32Array;
   private readonly age: Float32Array;
@@ -139,7 +141,7 @@ export class ParticlePool {
       // Pop in fast, shrink out: a cartoon spark envelope.
       const scale = this.size[i]! * Math.min(1, u * 8) * (1 - u * u);
       this.q.copy(camera.quaternion);
-      if (this.spin[i]) this.q.multiply(this.spinQ.setFromAxisAngle(this.axis, this.spin[i]! * this.age[i]!));
+      if (this.spin[i] && !this.still) this.q.multiply(this.spinQ.setFromAxisAngle(this.axis, this.spin[i]! * this.age[i]!));
       this.m.compose(this.p.fromArray(this.pos, o), this.q, this.s.setScalar(scale));
       this.mesh.setMatrixAt(live, this.m);
       this.mesh.setColorAt(live, this.c.fromArray(this.colors, o));

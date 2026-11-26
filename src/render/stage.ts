@@ -50,6 +50,7 @@ export class Stage {
   private pegLevel?: Peg[];
   private dummy = new THREE.Object3D();
   private trailColor = new THREE.Color();
+  private look = new THREE.Vector2();
   private hot = new THREE.Color(0xff5f8f);
   private lastTime = 0;
   private now = 0;
@@ -254,8 +255,11 @@ export class Stage {
     if (over && !this.wasOvertime) this.shouts.overtime(this.ballY(core), this.now);
     if (!over) this.shouts.hideCutin();
     this.wasOvertime = over;
-    const look = ball ? [ball.x, ball.y] : [FIELD.launcherX + Math.sin(core.angle) * 3, FIELD.launcherY + Math.cos(core.angle) * 3];
-    u.uLook.value.lerp(new THREE.Vector2(look[0], look[1]), Math.min(1, dt * 8));
+    if (ball) this.look.set(ball.x, ball.y);
+    else this.look.set(FIELD.launcherX + Math.sin(core.angle) * 3, FIELD.launcherY + Math.cos(core.angle) * 3);
+    u.uLook.value.lerp(this.look, Math.min(1, dt * 8));
+    // The title spiral's phase only advances in wild motion, so calm holds it still.
+    if (!motion.calm) u.uSpin.value += dt;
     // A shot that ends without a catch (and outside Overtime) is a drained ball: the launcher cries.
     if (this.lastPhase === 'flight' && !flying && !this.caught && !state.overtime) {
       this.launcherMood = { face: 'sad', until: this.now + 1.6 };
@@ -286,13 +290,15 @@ export class Stage {
       const gone = party < 0 ? 1 : 1 - Math.min(1, Math.max(0, (party - 0.15 - ((p.id * 0.618) % 1) * 0.6) * 5));
       if (gone <= 0) continue;
       const flash = this.flash.get(p.id) ?? 0;
-      const w = wobble(flash) * 0.45;
+      // Wild: a squash-and-stretch boing. Calm: one brief, even swell, no oscillation (the shader adds a gold rim).
+      const w = motion.calm ? 0 : wobble(flash) * 0.45;
+      const swell = motion.calm ? 1 + flash * 0.12 : 1;
       const pulse = p.color === 'purple' && !motion.calm ? 1 + Math.sin(realTime * 4) * 0.06 : 1;
       const seed = (p.id * 0.618) % 1;
-      if (p.x2 === undefined) pieces.add(p.x, p.y, p.radius * pulse * gone, 0, 1 + w, 1 - w, PEG_INDEX[p.color], p.lit, flash, seed);
+      if (p.x2 === undefined) pieces.add(p.x, p.y, p.radius * pulse * swell * gone, 0, 1 + w, 1 - w, PEG_INDEX[p.color], p.lit, flash, seed);
       else {
         const half = Math.hypot(p.x2 - p.x, p.y2! - p.y) / 2;
-        pieces.add((p.x + p.x2) / 2, (p.y + p.y2!) / 2, p.radius * gone, Math.atan2(p.y2! - p.y, p.x2 - p.x), 1 + w * 0.3, 1 - w,
+        pieces.add((p.x + p.x2) / 2, (p.y + p.y2!) / 2, p.radius * swell * gone, Math.atan2(p.y2! - p.y, p.x2 - p.x), 1 + w * 0.3, 1 - w,
           PEG_INDEX[p.color], p.lit, flash, seed, half / p.radius);
       }
     }
@@ -357,6 +363,7 @@ export class Stage {
         this.nextFirework = 0.16;
       }
     }
+    this.particles.still = motion.calm;
     this.particles.update(dt, this.camera);
     this.popups.update(dt, (_x, y) => -this.shouts.clear(-y, this.now));
     this.updateCamera(core, dt, realTime);
@@ -364,9 +371,16 @@ export class Stage {
   }
   /** Trauma shake (offset ∝ trauma²) plus zoom: the last-orange approach and close-up punches. */
   private updateCamera(core: GameCore, dt: number, t: number) {
+    if (motion.calm) {
+      // Calm (including R pressed mid-effect): drop any shake, kick or zoom in progress and hold the frame.
+      this.trauma = 0; this.punch = 0; this.kick.set(0, 0);
+      this.camera.zoom = 1; this.camera.position.set(5, -6.5, 20); this.camera.rotation.z = 0;
+      this.camera.updateProjectionMatrix(); this.camera.updateMatrixWorld();
+      return;
+    }
     this.trauma = Math.max(0, this.trauma - dt * 1.4);
     this.punch = Math.max(0, this.punch - dt * 0.8);
-    const s = motion.calm ? 0 : this.trauma * this.trauma * MAX_SHAKE;
+    const s = this.trauma * this.trauma * MAX_SHAKE;
     this.kick.multiplyScalar(Math.exp(-dt * 14));
     const approach = core.lastApproach ? 0.14 : 0;
     const zoom = 1 + approach + this.punch;

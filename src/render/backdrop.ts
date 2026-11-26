@@ -24,7 +24,7 @@ const choirEyes = THEME.choir.map((c, i) => `i == ${i} ? ${c.eyes}.0`).join(' : 
  * celebration: rainbow sweep and the alien choir).
  */
 const fragment = /* glsl */ `
-uniform float uTime, uScene, uMood, uHype, uOver, uShock, uDim, uCalm, uParty, uPartyTime;
+uniform float uTime, uScene, uMood, uHype, uOver, uShock, uDim, uCalm, uParty, uPartyTime, uSpin;
 uniform vec2 uLook;
 varying vec2 vP;
 #define C(r, g, b) (vec3(r, g, b) / 255.0)
@@ -283,7 +283,7 @@ vec3 titleScene(vec2 p) {
   // A candy galaxy swirl: peppermint spiral arms pulling into a cream core, sprinkles everywhere.
   vec2 d = p - vec2(5.0, 5.6);
   float r = length(d) + 0.001, a = atan(d.y, d.x);
-  float u = a / TAU * 8.0 + log(r) * 2.2 - uTime * 0.35 * (0.2 + M * 0.8);
+  float u = a / TAU * 8.0 + log(r) * 2.2 - uSpin * 0.35; // uSpin stops in calm motion
   vec3 col = mix(C(255, 90, 160), C(255, 236, 200), step(0.5, fract(u)));
   col = mix(col, LILAC, step(0.86, fract(u * 0.5 + 0.2)) * 0.85);
   col = mix(col, SPACE, smoothstep(5.0, 11.0, r) * 0.6);
@@ -378,7 +378,7 @@ export class Backdrop {
   readonly mesh: THREE.Mesh;
   readonly uniforms = {
     uTime: { value: 0 }, uScene: { value: 0 }, uMood: { value: 0 }, uHype: { value: 0 }, uOver: { value: 0 },
-    uShock: { value: 0 }, uDim: { value: 1 }, uCalm: { value: 0 }, uParty: { value: 0 }, uPartyTime: { value: 0 },
+    uShock: { value: 0 }, uDim: { value: 1 }, uCalm: { value: 0 }, uParty: { value: 0 }, uPartyTime: { value: 0 }, uSpin: { value: 0 },
     uLook: { value: new THREE.Vector2(5, 6) },
   };
   constructor() {
