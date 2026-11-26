@@ -337,13 +337,14 @@ export class Stage {
     for (const [id, value] of this.flash) this.flash.set(id, Math.max(0, value - dt * 3.2));
     // Launcher: recoil squash on fire; catcher: waddle, gulp squash.
     this.recoil = Math.max(0, this.recoil - dt * 3);
-    const r = wobble(this.recoil);
+    // Calm motion keeps the gags readable without the springy wobble: no squash at all.
+    const r = motion.calm ? 0 : wobble(this.recoil);
     this.launcher.rotation.z = core.angle;
     this.launcherFace.mesh.position.y = -0.12 + this.recoil * this.recoil * 0.4;
     this.launcherFace.mesh.scale.set(1 + r * 0.42, 1 - r * 0.36, 1);
     this.launcher.visible = state.phase !== 'clearing';
     this.gulp = Math.max(0, this.gulp - dt * 2.5);
-    const g = wobble(this.gulp) * 0.4;
+    const g = motion.calm ? 0 : wobble(this.gulp) * 0.4;
     this.catcher.position.set(core.catcher, -PHYSICS.catcherY, 0.1);
     this.catcher.rotation.z = motion.calm ? 0 : Math.sin(realTime * 9) * 0.06;
     this.catcherFace.mesh.scale.set(1 + g, 1 - g, 1);
