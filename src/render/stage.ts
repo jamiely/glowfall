@@ -7,6 +7,13 @@ import { AIM, FIELD, PHYSICS, RULES, VIEW } from '../config';
 import type { Color, Peg } from '../levels';
 import type { GameCore, Cue } from '../game';
 import { Physics } from '../sim/physics';
+import { Backdrop, SCENE } from './unhinged/backdrop';
+import { COLOR_INDEX, INK, TOON, makePegMesh } from './unhinged/pegs';
+import { makeCatcher as toonCatcher, makeLauncher as toonLauncher } from './unhinged/characters';
+import { Stamps } from './unhinged/stamps';
+
+/** Prototype art direction, behind ?style=unhinged. Everything else renders exactly as before. */
+export const UNHINGED = typeof location !== 'undefined' && new URLSearchParams(location.search).get('style') === 'unhinged';
 
 const COLORS: Record<Color, number> = { blue: 0x24cae5, orange: 0xff922e, purple: 0xc27aff, green: 0x9ffb64, steel: 0x627a92 };
 const material = (color: number) => new THREE.MeshBasicMaterial({ color });
@@ -44,6 +51,13 @@ export class Stage {
   private fireworks = 0;
   private nextFirework = 0;
   private observer: ResizeObserver;
+  private backdrop?: Backdrop;
+  private toon?: ReturnType<typeof makePegMesh>;
+  private stamps?: Stamps;
+  private mood = 0;
+  private shock = 0;
+  private wasOvertime = false;
+  private lastHits = 0;
 
   constructor(private root: HTMLElement) {
     this.renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
@@ -53,15 +67,15 @@ export class Stage {
     this.camera.lookAt(5, -6.5, 0);
     this.composer = new EffectComposer(this.renderer);
     this.composer.addPass(new RenderPass(this.scene, this.camera));
-    this.composer.addPass(new UnrealBloomPass(new THREE.Vector2(800, 1040), VIEW.bloomStrength, VIEW.bloomRadius, VIEW.bloomThreshold));
+    if (!UNHINGED) this.composer.addPass(new UnrealBloomPass(new THREE.Vector2(800, 1040), VIEW.bloomStrength, VIEW.bloomRadius, VIEW.bloomThreshold));
     this.composer.addPass(new OutputPass());
     for (const mesh of [this.pegs, this.rims, this.trail, this.guide]) mesh.frustumCulled = false;
     this.scene.add(this.pegs, this.rims, this.bricks, this.trail, this.launcher, this.catcher, this.buckets, this.guide);
     this.pegs.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     this.rims.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     this.makeField();
-    this.makeLauncher();
-    this.makeCatcher();
+    if (UNHINGED) this.makeUnhinged();
+    else { this.makeLauncher(); this.makeCatcher(); }
     this.observer = new ResizeObserver(() => this.resize());
     this.observer.observe(root);
     this.resize();
@@ -76,19 +90,67 @@ export class Stage {
     const line = new THREE.Line(geometry, new THREE.LineBasicMaterial({ color }));
     parent.add(line);
   }
+  private makeUnhinged() {
+    document.documentElement.dataset.style = 'unhinged';
+    this.scene.background = new THREE.Color(INK);
+    this.backdrop = new Backdrop();
+    this.toon = makePegMesh(200);
+    this.stamps = new Stamps(this.root);
+    this.pegs.visible = this.rims.visible = false;
+    this.scene.add(this.backdrop.mesh, this.toon.mesh);
+    this.launcher.add(toonLauncher());
+    this.launcher.position.set(FIELD.launcherX, -FIELD.launcherY, 0.2);
+    this.catcher.add(toonCatcher(PHYSICS.catcherWidth));
+    (this.trail.material as THREE.MeshBasicMaterial).transparent = true;
+    (this.trail.material as THREE.MeshBasicMaterial).opacity = 0.8;
+  }
+  /** Backdrop scene per act: sun (1), big face (2), dusk sun (3), orange face (4); the title has its own. */
+  private updateUnhinged(core: GameCore, realTime: number, dt: number) {
+    const state = core.rules, u = this.backdrop!.uniforms;
+    const act = state.level.act;
+    const title = state.phase === 'title';
+    u.uScene.value = title ? SCENE.title : act % 2 ? SCENE.sun : SCENE.face;
+    u.uPal.value = act > 2 ? 1 : 0;
+    u.uDim.value = title ? 0.2 : 1;
+    u.uTime.value = realTime;
+    this.toon!.material.uniforms.uTime!.value = realTime;
+    const flying = state.phase === 'flight';
+    const hits = flying ? state.hitOrder.length : 0;
+    if (hits > this.lastHits) this.shock = 1;
+    this.lastHits = hits;
+    this.stamps!.hits(hits, state.overtime);
+    const target = flying ? Math.min(1, hits / 12) : state.phase === 'clearing' ? 1 : 0;
+    this.mood += (target - this.mood) * Math.min(1, dt * (target > this.mood ? 6 : 1.5));
+    this.shock = Math.max(0, this.shock - dt * 4);
+    u.uMood.value = this.mood;
+    u.uShock.value = this.shock;
+    u.uHype.value = (state.multiplier - 1) / 9;
+    const over = state.overtime && flying;
+    u.uOver.value += ((over ? 1 : 0) - u.uOver.value) * Math.min(1, dt * 5);
+    if (over && !this.wasOvertime) this.stamps!.overtime();
+    if (!over) this.stamps!.hideCutin();
+    this.wasOvertime = over;
+    const ball = core.physics.balls[0];
+    const look = ball ? [ball.x, ball.y] : [FIELD.launcherX + Math.sin(core.angle) * 3, FIELD.launcherY + Math.cos(core.angle) * 3];
+    u.uLook.value.lerp(new THREE.Vector2(look[0], look[1]), Math.min(1, dt * 8));
+    // Catcher waddles; launcher puffs when it fires.
+    this.catcher.rotation.z = Math.sin(realTime * 9) * 0.06;
+  }
   private makeField() {
     // A quiet star lattice: no image assets and no random draws from the game's RNG.
     const stars: THREE.Vector3[] = [];
     for (let y = 0.4; y < 13; y += 0.55) for (let x = 0.35; x < 10; x += 0.55) stars.push(new THREE.Vector3(x, -y, -0.3));
-    this.scene.add(new THREE.Points(new THREE.BufferGeometry().setFromPoints(stars),
-      new THREE.PointsMaterial({ color: 0x112337, size: 1.2, sizeAttenuation: false })));
-    this.line([[0.12, 0.2], [0.12, 12.8]], 0x244056);
-    this.line([[9.88, 0.2], [9.88, 12.8]], 0x244056);
-    this.line([[0.12, 0.2], [2.8, 0.2]], 0x244056);
-    this.line([[7.2, 0.2], [9.88, 0.2]], 0x244056);
-    this.line([[0.12, 12.8], [9.88, 12.8]], 0x244056);
+    if (!UNHINGED) {
+      this.scene.add(new THREE.Points(new THREE.BufferGeometry().setFromPoints(stars),
+        new THREE.PointsMaterial({ color: 0x112337, size: 1.2, sizeAttenuation: false })));
+      this.line([[0.12, 0.2], [0.12, 12.8]], 0x244056);
+      this.line([[9.88, 0.2], [9.88, 12.8]], 0x244056);
+      this.line([[0.12, 0.2], [2.8, 0.2]], 0x244056);
+      this.line([[7.2, 0.2], [9.88, 0.2]], 0x244056);
+      this.line([[0.12, 12.8], [9.88, 12.8]], 0x244056);
+    }
     for (let i = 0; i < 5; i++) {
-      this.line([[i * 2 + 0.08, 12.1], [i * 2 + 0.08, 12.95], [(i + 1) * 2 - 0.08, 12.95], [(i + 1) * 2 - 0.08, 12.1]], i === 2 ? 0xffc771 : 0x9b66d1, this.buckets);
+      if (!UNHINGED) this.line([[i * 2 + 0.08, 12.1], [i * 2 + 0.08, 12.95], [(i + 1) * 2 - 0.08, 12.95], [(i + 1) * 2 - 0.08, 12.1]], i === 2 ? 0xffc771 : 0x9b66d1, this.buckets);
       const label = document.createElement('div');
       label.className = `bucket-label${i === 2 ? ' jackpot' : ''}`;
       label.textContent = `${RULES.bucketPays[i]! / 1000}K`;
@@ -124,6 +186,10 @@ export class Stage {
     for (const p of pegs) if (p.x2 !== undefined) {
       const length = Math.hypot(p.x2 - p.x, p.y2! - p.y);
       const mesh = new THREE.Mesh(new THREE.ShapeGeometry(this.capsule(length, p.radius)), material(COLORS[p.color]));
+      if (UNHINGED) {
+        const ink = new THREE.Mesh(new THREE.ShapeGeometry(this.capsule(length + 0.02, p.radius + 0.07)), material(INK));
+        ink.position.z = -0.01; mesh.add(ink);
+      }
       mesh.position.set((p.x + p.x2) / 2, -(p.y + p.y2!) / 2, 0.05);
       mesh.rotation.z = -Math.atan2(p.y2! - p.y, p.x2 - p.x);
       mesh.userData.pegId = p.id;
@@ -146,9 +212,10 @@ export class Stage {
     } else if (cue.type === 'label') this.label(cue.x, cue.y, cue.text, 'bonus');
     else if (cue.type === 'clear') {
       this.shake = 0.14; this.fireworks = 2.5; this.nextFirework = 0;
-      this.label(5, 3.5, 'LEVEL CLEAR', 'celebrate');
+      if (this.stamps) this.stamps.stamp('CLEAR!!', 'やったー!', 'big');
+      else this.label(5, 3.5, 'LEVEL CLEAR', 'celebrate');
     } else if (cue.type === 'overtime') {
-      this.shake = 0.12; this.label(5, 8, 'OVERTIME', 'celebrate');
+      this.shake = 0.12; if (!this.stamps) this.label(5, 8, 'OVERTIME', 'celebrate');
       this.burst(5, 11.7, 0xffce79, 35, 4);
     } else if (cue.type === 'free-ball') { this.shake = 0.08; this.burst(5, 10.5, 0x95e4ce, 25, 3); }
   }
@@ -178,7 +245,9 @@ export class Stage {
       const distance = Math.hypot(b.x - lastX, b.y - lastY);
       travelled += distance; spacing += distance; lastX = b.x; lastY = b.y;
       if (spacing > 0.23) {
-        this.instance(this.guide, count++, b.x, b.y, 0.023, 0x79aab8, 0.01); spacing = 0;
+        if (UNHINGED) this.instance(this.guide, count++, b.x, b.y, 0.045, 0xfff6de, 0.01);
+        else this.instance(this.guide, count++, b.x, b.y, 0.023, 0x79aab8, 0.01);
+        spacing = 0;
       }
       if (events.some(e => e.type === 'hit')) { bounces++; if (!full || bounces > 2) break; }
       if (!sim.balls.length) break;
@@ -205,17 +274,22 @@ export class Stage {
       const pulse = p.color === 'purple' ? 1 + Math.sin(realTime * 4) * 0.06 : 1;
       const r = p.radius * pulse * (1 + flash * 0.2);
       const color = flash > 0.65 ? 0xffffff : p.lit ? 0xffedcc : COLORS[p.color];
+      if (this.toon) {
+        this.instance(this.toon.mesh, count, p.x, p.y, r * 1.3, color, 0.1, flash * 0.35);
+        this.toon.data.setXYZW(count, COLOR_INDEX[p.color], p.lit ? 1 : 0, flash, (p.id * 0.618) % 1);
+      }
       this.instance(this.pegs, count, p.x, p.y, r * 0.7, color, 0.1, flash);
       this.instance(this.rims, count, p.x, p.y, r, flash > 0.65 ? 0xffffff : COLORS[p.color], 0.08, flash);
       count++;
     }
     this.pegs.count = this.rims.count = count;
+    if (this.toon) { this.toon.mesh.count = count; this.toon.mesh.instanceMatrix.needsUpdate = true; this.toon.data.needsUpdate = true; }
     for (const mesh of [this.pegs, this.rims]) { mesh.instanceMatrix.needsUpdate = true; if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true; }
     for (const object of this.bricks.children) {
       const mesh = object as THREE.Mesh<THREE.ShapeGeometry, THREE.MeshBasicMaterial>;
       const p = state.level.pegs.find(p => p.id === mesh.userData.pegId)!;
       const flash = this.flash.get(p.id) ?? 0;
-      mesh.visible = !p.removed; mesh.material.color.setHex(flash > 0.65 ? 0xffffff : p.lit ? 0xffedcc : COLORS[p.color]);
+      mesh.visible = !p.removed; mesh.material.color.setHex(flash > 0.65 ? 0xffffff : p.lit ? 0xffedcc : (UNHINGED ? TOON : COLORS)[p.color]);
       mesh.scale.set(1 + flash * 0.2, 1 - flash * 0.3, 1);
     }
     this.launcher.rotation.z = core.angle;
@@ -228,12 +302,16 @@ export class Stage {
     let trailCount = 0;
     for (const ball of core.physics.balls) {
       let mesh = this.balls.get(ball.id);
-      if (!mesh) { mesh = new THREE.Mesh(circle, material(0xf2fcff)); this.balls.set(ball.id, mesh); this.scene.add(mesh); }
+      if (!mesh) {
+        mesh = new THREE.Mesh(circle, material(0xf2fcff)); this.balls.set(ball.id, mesh); this.scene.add(mesh);
+        if (UNHINGED) { const ink = new THREE.Mesh(circle, material(INK)); ink.scale.setScalar(1.45); ink.position.z = -0.01; mesh.add(ink); }
+      }
       mesh.position.set(ball.x, -ball.y, 0.4); mesh.scale.setScalar(ball.radius);
       const history = this.trails.get(ball.id) ?? [];
       history.unshift({ x: ball.x, y: ball.y, radius: ball.radius }); history.length = Math.min(22, history.length); this.trails.set(ball.id, history);
       history.forEach((p, i) => {
-        if (trailCount < 160) this.instance(this.trail, trailCount++, p.x, p.y, p.radius * 0.65 * (1 - i / 22), state.multiplier >= 5 ? 0xb88a2f : 0x397282, 0.2);
+        if (trailCount < 160) this.instance(this.trail, trailCount++, p.x, p.y, p.radius * 0.65 * (1 - i / 22),
+          UNHINGED ? (state.overtime ? 0xff5f8f : 0xfff6de) : state.multiplier >= 5 ? 0xb88a2f : 0x397282, 0.2);
       });
     }
     for (const [id, mesh] of this.balls) if (!core.physics.balls.some(b => b.id === id)) {
@@ -269,6 +347,7 @@ export class Stage {
       label.el.style.left = `${(pos.x + 1) * 50}%`; label.el.style.top = `${(1 - pos.y) * 50}%`;
       label.el.style.opacity = `${Math.min(1, label.life * 2)}`; return true;
     });
-    this.composer.render();
+    if (this.backdrop) { this.updateUnhinged(core, realTime, dt); this.renderer.render(this.scene, this.camera); }
+    else this.composer.render();
   }
 }
