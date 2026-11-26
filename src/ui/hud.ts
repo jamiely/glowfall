@@ -113,6 +113,8 @@ export class Hud {
       const title = arcade.initials ? 'HIGH<span>SCORE</span>' : arcade.attract === 'scores' ? 'HALL OF<span>GLOW</span>' : arcade.attract === 'how' ? 'HOW TO<span>PLAY</span>' : g.phase === 'title' || arcade.attract === 'title' ? 'GLOW<span>FALL</span>' : g.phase === 'level-clear' ? 'FIELD<span>CLEARED</span>' : g.phase === 'complete' ? 'ALL ACTS<span>COMPLETE</span>' : 'BEAUTIFUL<span>FALL</span>';
       const heading = this.overlay.querySelector('h1')!;
       if (heading.innerHTML !== title) heading.innerHTML = title;
+      // Keep short logos huge, but fit the longest line of every title to the field.
+      heading.style.setProperty('--len', String(Math.max(...[...heading.childNodes].map(line => line.textContent?.length ?? 0))));
       this.overlay.querySelector('p')!.textContent = g.phase === 'title' ? 'Time your shot. Light every orange.' :
         g.phase === 'level-clear' ? g.notice : `FINAL SCORE ${g.score.toLocaleString('en-US')}`;
       let extra = '';

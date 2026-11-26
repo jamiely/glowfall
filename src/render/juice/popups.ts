@@ -77,7 +77,10 @@ export class PopupPool {
     p.sprite.position.set(at.x, at.y, at.z);
     // Long text is drawn smaller to fit the canvas; scale the sprite up so its letters keep the asked height.
     const fit = 96 / px;
-    p.baseScale.set(style.size * 4 * fit, style.size * fit);
+    // Reserve room for the 1.35 spring overshoot and rotation, even for very long labels.
+    const width = style.size * 4 * fit;
+    const shrink = Math.min(1, 9.6 / (Math.hypot(width, width / 4) * 1.35));
+    p.baseScale.set(width * shrink, width / 4 * shrink);
     p.age = 0;
     p.life = style.life ?? 0.9;
     p.rise = style.rise ?? 0.9;
@@ -100,6 +103,10 @@ export class PopupPool {
       const pop = u < 0.15 ? (u / 0.15) * 1.35 : u < 0.3 ? 1.35 - ((u - 0.15) / 0.15) * 0.35 : 1;
       const out = u > 0.7 ? 1 - (u - 0.7) / 0.3 : 1;
       p.sprite.scale.set(p.baseScale.x * pop * out, p.baseScale.y * pop * out, 1);
+      // Clamp the whole rotated sprite, not just its anchor (field x is 0..10).
+      const angle = p.tilt * (1 - u);
+      const halfWidth = (Math.abs(Math.cos(angle)) * p.sprite.scale.x + Math.abs(Math.sin(angle)) * p.sprite.scale.y) / 2;
+      p.sprite.position.x = Math.max(halfWidth + 0.1, Math.min(10 - halfWidth - 0.1, p.sprite.position.x));
       p.sprite.position.y += p.rise * dt * (1 - u);
       (p.sprite.material as THREE.SpriteMaterial).rotation = p.tilt * (1 - u);
       (p.sprite.material as THREE.SpriteMaterial).opacity = Math.min(1, out * 1.5);

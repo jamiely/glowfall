@@ -32,7 +32,7 @@ strong { font-variant-numeric: tabular-nums; font-weight: 400; -webkit-text-stro
 #balls { color: var(--mint); }
 .side-note { font-size: 12px; line-height: 2; color: #ffb0cb; }
 .arena { grid-area: field; width: min(100%, calc(96dvh * 10 / 13)); aspect-ratio: 10 / 13; place-self: center; }
-#viewport { position: relative; width: 100%; height: 100%; overflow: hidden; border: 6px solid var(--ink); border-radius: 24px;
+#viewport { container-type: size; position: relative; width: 100%; height: 100%; overflow: hidden; border: 6px solid var(--ink); border-radius: 24px;
   box-shadow: 0 0 0 4px var(--pop), 0 0 0 10px var(--ink); }
 canvas { display: block; width: 100%; height: 100%; }
 .hud-bottom { grid-area: bottom; align-self: center; padding: 6vh 2.7vw; display: flex; flex-direction: column; gap: 3vh; }
@@ -56,29 +56,29 @@ canvas { display: block; width: 100%; height: 100%; }
 
 /* Overlay screens (title, level clear, scores…): the card becomes a sticker and the logo shouts. */
 .overlay { position: absolute; inset: 0; z-index: 3; display: grid; place-items: center; }
-.overlay-card { width: 88%; padding: 6% 4%; text-align: center; }
+.overlay-card { width: 88%; min-width: 0; padding: 6% 4%; text-align: center; }
 .overlay .eyebrow { font-size: clamp(12px, 1.8vw, 24px); padding: .35em .8em .25em; transform: rotate(-5deg); }
-h1 { font: 400 clamp(54px, 9vw, 150px)/.86 var(--display); letter-spacing: -.03em; margin: 30px 0 24px; color: var(--pop);
+h1 { font: 400 min(calc(85cqw / var(--len, 4)), 19cqh, 200px)/.86 var(--display); letter-spacing: -.03em; margin: 30px 0 24px; color: var(--pop);
   -webkit-text-stroke: .12em var(--ink); paint-order: stroke fill; text-shadow: .06em .08em 0 var(--ink); transform: rotate(-6deg); animation: logo 1.2s ease-in-out infinite; }
 h1 span { display: block; color: var(--hot); transform: rotate(8deg) translateX(6%); }
 .overlay[data-kind='title'] h1::after { content: 'ピカピカ・ドーン!'; display: block; margin: .5em auto 0; width: max-content; padding: .25em .6em .15em; font-size: .22em; letter-spacing: 0;
   color: var(--ink); background: var(--cream); -webkit-text-stroke: 0; border: 5px solid var(--ink); border-radius: 14px; text-shadow: none; box-shadow: 6px 7px 0 var(--ink); transform: rotate(10deg); }
-.overlay p { display: inline-block; white-space: pre-line; color: var(--cream); background: var(--ink); padding: .5em 1em .4em; border-radius: 10px; font-size: clamp(11px, 1.2vw, 17px); line-height: 1.6; }
+.overlay p { display: inline-block; white-space: pre-line; color: var(--cream); background: var(--ink); padding: .5em 1em .4em; border-radius: 10px; font-size: min(2.3cqw, 17px); max-width: 100%; line-height: 1.6; }
 .overlay-action { display: inline-block; background: var(--pop); color: var(--ink); border: 6px solid var(--ink); border-radius: 18px; box-shadow: 0 8px 0 var(--ink);
-  padding: .7em 1.2em .55em; margin-top: 25px; font-size: clamp(12px, 1.6vw, 24px); animation: pulse .5s ease-in-out infinite alternate; }
+  padding: .7em 1.2em .55em; margin-top: 25px; font-size: min(2.9cqw, 24px); max-width: 95%; animation: pulse .5s ease-in-out infinite alternate; }
 @keyframes logo { 0%, 100% { transform: rotate(-6deg) scale(1); } 50% { transform: rotate(-3deg) scale(1.04); } }
 @keyframes pulse { to { transform: scale(1.07) rotate(2deg); } }
 .overlay:not([data-kind='title']) .overlay-card { background: #2b1533c4; border-radius: 28px; border: 6px solid var(--ink); box-shadow: 0 0 0 4px var(--pop); }
-.initials { display: flex; gap: 16px; justify-content: center; margin: 36px 0 12px; }
-.initial { position: relative; font-size: clamp(32px, 7vw, 78px); width: 1.3em; padding: .12em 0 .05em; border: 5px solid var(--ink); border-radius: 12px; background: #4a2457; color: #b48fc4; }
+.initials { display: flex; gap: 2cqw; justify-content: center; margin: 3cqh 0 1cqh; }
+.initial { position: relative; font-size: min(7cqw, 78px); width: 1.3em; padding: .12em 0 .05em; border: 5px solid var(--ink); border-radius: 12px; background: #4a2457; color: #b48fc4; }
 .initial.current { color: var(--ink); background: var(--pop); }
 .initial.locked { color: var(--ink); background: var(--mint); }
 .initial i { position: absolute; height: 6px; background: var(--hot); bottom: 0; left: 0; width: 100%; transform-origin: left; }
-.high-scores { margin: 24px auto 0; padding-left: 2em; width: 90%; font-size: clamp(12px, 2.1vw, 23px); color: #ffb0cb; }
+.high-scores { margin: 2cqh auto 0; padding-left: 2em; width: 90%; font-size: min(2.7cqw, 1.8cqh, 23px); color: #ffb0cb; }
 .high-scores li { padding: .35em .5em .25em; text-align: left; border-bottom: 3px dashed #4a2457; }
 .high-scores li span { color: var(--mint); letter-spacing: .1em; }
 .high-scores strong { float: right; color: var(--pop); }
-.instructions { font-size: clamp(11px, 1.8vw, 21px); line-height: 2.3; margin-top: 26px; color: var(--cream); -webkit-text-stroke: .2em var(--ink); paint-order: stroke fill; }
+.instructions { font-size: min(2.5cqw, 21px); line-height: 2.3; margin-top: 26px; color: var(--cream); -webkit-text-stroke: .2em var(--ink); paint-order: stroke fill; }
 /* During the clear party the card waits off to the bottom so the stamp, choir and tally own the field. */
 .overlay[data-kind='level-clear'] { place-items: end center; padding-bottom: 27%; }
 /* The button is ignored for the first 1.5 s of the party (app.ts), so the prompt only appears then. */
@@ -87,27 +87,27 @@ h1 span { display: block; color: var(--hot); transform: rotate(8deg) translateX(
 .overlay[data-kind='level-clear'] .overlay-card { background: none; border: 0; box-shadow: none; padding: 0; }
 .overlay[data-kind='level-clear'] h1, .overlay[data-kind='level-clear'] .eyebrow, .overlay[data-kind='level-clear'] p { display: none; }
 .debug-readout { position: fixed; bottom: 3px; left: 5px; font: 9px monospace; color: #b48fc4; pointer-events: none; z-index: 5; }
-.bucket-label { position: absolute; z-index: 1; bottom: 4.5%; transform: translateX(-50%); font-size: clamp(12px, 2vw, 26px); color: var(--cream);
+.bucket-label { position: absolute; z-index: 1; bottom: 4.5%; transform: translateX(-50%); font-size: min(3cqw, 26px); color: var(--cream);
   -webkit-text-stroke: .22em var(--ink); paint-order: stroke fill; }
-.bucket-label.jackpot { color: var(--pop); font-size: clamp(16px, 3vw, 36px); }
+.bucket-label.jackpot { color: var(--pop); font-size: min(4cqw, 36px); }
 
 /* Shouts: at most ~15% of the field and 1 s, on the half away from the ball (placed by shouts.ts). */
 .shout { position: absolute; z-index: 3; left: 50%; pointer-events: none; text-align: center; line-height: .9; width: max-content; max-width: 86%;
   transform: translate(-50%, -50%) rotate(var(--tilt)); animation: shout 1s cubic-bezier(.2, 1.6, .4, 1) forwards; }
-.shout b { display: block; font: 400 min(calc(140vw / var(--len) / 1.25), 11vh, 92px)/.95 var(--display); color: var(--pop); letter-spacing: -.02em;
+.shout b { display: block; font: 400 min(calc(105cqw / var(--len) / 1.25), 11cqh, 92px)/.95 var(--display); color: var(--pop); letter-spacing: -.02em;
   -webkit-text-stroke: .16em var(--ink); paint-order: stroke fill; text-shadow: .07em .09em 0 var(--ink); }
-.shout span { display: inline-block; margin-top: .25em; padding: .2em .5em .1em; font: 400 clamp(14px, 3vw, 32px) var(--display); color: var(--cream);
+.shout span { display: inline-block; margin-top: .25em; padding: .2em .5em .1em; font: 400 min(4cqw, 32px) var(--display); color: var(--cream);
   background: var(--hot); border: 4px solid var(--ink); border-radius: 10px; transform: rotate(calc(var(--tilt) * -1.6)); box-shadow: 5px 6px 0 var(--ink); }
 .shout.big b { color: var(--orange); }
 /* The clear stamp is the one giant shout: it holds for 2 s while the choir sings. */
 .shout.party { animation-duration: 2s; top: 22% !important; }
-.shout.party b { font-size: min(calc(150vw / var(--len) / 1.25), 15vh, 140px); color: var(--pop); text-shadow: .07em .09em 0 var(--ink), -.05em -.05em 0 var(--hot); }
+.shout.party b { font-size: min(calc(105cqw / var(--len) / 1.25), 15cqh, 140px); color: var(--pop); text-shadow: .07em .09em 0 var(--ink), -.05em -.05em 0 var(--hot); }
 
 /* Clear tally: the score counts up under the stamp; the paying lines drop in one by one. */
-.tally { position: absolute; z-index: 3; left: 50%; top: 40%; transform: translateX(-50%); text-align: center; pointer-events: none; }
-.tally strong { display: block; font-size: clamp(28px, 7vw, 76px); color: var(--cream); }
+.tally { position: absolute; z-index: 3; left: 50%; top: 40%; transform: translateX(-50%); text-align: center; pointer-events: none; width: 90%; }
+.tally strong { display: block; font-size: min(9cqw, 76px); color: var(--cream); }
 .tally ul { list-style: none; margin: .4em 0 0; padding: 0; }
-.tally li { display: inline-block; margin: .2em .3em; padding: .3em .7em .2em; font-size: clamp(11px, 2.2vw, 24px); color: var(--ink); background: var(--mint); border: 4px solid var(--ink);
+.tally li { display: inline-block; margin: .2em .3em; padding: .3em .7em .2em; font-size: min(3cqw, 24px); color: var(--ink); background: var(--mint); border: 4px solid var(--ink);
   border-radius: 10px; box-shadow: 4px 5px 0 var(--ink); transform: rotate(calc(-3deg + var(--i) * 6deg)); }
 .tally.go strong { animation: tally-in .5s cubic-bezier(.2, 1.6, .4, 1) .5s both; }
 .tally.go li { animation: tally-in .45s cubic-bezier(.2, 1.6, .4, 1) both; animation-delay: calc(.8s + var(--i) * .25s); }
@@ -116,15 +116,15 @@ h1 span { display: block; color: var(--hot); transform: rotate(8deg) translateX(
   26%, 78% { transform: translate(-50%, -50%) rotate(var(--tilt)) scale(1); opacity: 1; } 100% { transform: translate(-50%, -62%) rotate(var(--tilt)) scale(1.1, .9); opacity: 0; } }
 
 /* Overtime cut-in: a slanted striped band with a shouting face, on the half away from the ball. */
-.cutin { position: absolute; z-index: 2; left: 0; right: 0; top: 1%; pointer-events: none; }
-.cutin.low { top: auto; bottom: 3%; }
-.cutin-band { display: flex; align-items: center; gap: 4%; height: clamp(80px, 13vw, 160px); padding: 0 6%; transform: skewY(-7deg);
+.cutin { position: absolute; z-index: 2; left: 0; right: 0; top: 7%; pointer-events: none; }
+.cutin.low { top: auto; bottom: 7%; }
+.cutin-band { display: flex; align-items: center; gap: 4%; height: min(18cqw, 160px); padding: 0 6%; transform: skewY(-7deg);
   background: repeating-linear-gradient(100deg, var(--hot) 0 26px, #ff3f7a 26px 52px); border-block: 7px solid var(--ink); box-shadow: 0 0 0 5px var(--pop); }
 .cutin.go .cutin-band { animation: cutin .45s cubic-bezier(.2, 1.4, .4, 1) both, cutout .3s ease-in 1.7s forwards; }
-.cutin-face { height: 135%; aspect-ratio: 1; margin-top: -4%; animation: shake .12s steps(2) infinite; }
+.cutin-face { flex-shrink: 0; height: 135%; aspect-ratio: 1; margin-top: -4%; animation: shake .12s steps(2) infinite; }
 .cutin-face svg { width: 100%; height: 100%; }
-.cutin-words b { display: block; font: 400 clamp(26px, 6vw, 72px)/.95 var(--display); color: var(--cream); -webkit-text-stroke: .15em var(--ink); paint-order: stroke fill; text-shadow: .07em .07em 0 var(--ink); }
-.cutin-words span { font: 400 clamp(13px, 2.6vw, 30px) var(--display); color: var(--pop); -webkit-text-stroke: .2em var(--ink); paint-order: stroke fill; }
+.cutin-words b { display: block; font: 400 min(6cqw, 72px)/.95 var(--display); color: var(--cream); -webkit-text-stroke: .15em var(--ink); paint-order: stroke fill; text-shadow: .07em .07em 0 var(--ink); }
+.cutin-words span { font: 400 min(3cqw, 30px) var(--display); color: var(--pop); -webkit-text-stroke: .2em var(--ink); paint-order: stroke fill; }
 @keyframes cutin { from { transform: skewY(-7deg) translateX(-110%); } to { transform: skewY(-7deg) translateX(0); } }
 @keyframes cutout { to { transform: skewY(-7deg) translateX(110%); } }
 @keyframes shake { 0% { transform: translate(2px, -2px) rotate(-3deg); } 100% { transform: translate(-2px, 2px) rotate(3deg); } }
@@ -133,8 +133,8 @@ h1 span { display: block; color: var(--hot); transform: rotate(8deg) translateX(
 .wipe { position: absolute; z-index: 4; inset: -10%; display: grid; place-content: center; text-align: center; pointer-events: none;
   background: repeating-linear-gradient(120deg, var(--pop) 0 40px, var(--hot) 40px 80px); transform: translateX(-120%) skewX(-12deg); }
 .wipe.go { animation: wipe .9s cubic-bezier(.7, 0, .3, 1) forwards; }
-.wipe b { font: 400 clamp(48px, 12vw, 140px)/.9 var(--display); color: var(--cream); -webkit-text-stroke: .14em var(--ink); paint-order: stroke fill; text-shadow: .07em .09em 0 var(--ink); transform: rotate(-6deg); }
-.wipe span { justify-self: center; margin-top: .4em; padding: .2em .6em .1em; font: 400 clamp(16px, 3.4vw, 40px) var(--display); color: var(--ink); background: var(--cream); border: 5px solid var(--ink); border-radius: 12px; transform: rotate(5deg); }
+.wipe b { font: 400 min(17cqw, 140px)/.9 var(--display); color: var(--cream); -webkit-text-stroke: .14em var(--ink); paint-order: stroke fill; text-shadow: .07em .09em 0 var(--ink); transform: rotate(-6deg); }
+.wipe span { justify-self: center; margin-top: .4em; padding: .2em .6em .1em; font: 400 min(4cqw, 40px) var(--display); color: var(--ink); background: var(--cream); border: 5px solid var(--ink); border-radius: 12px; transform: rotate(5deg); }
 @keyframes wipe { 0% { transform: translateX(-120%) skewX(-12deg); } 35%, 60% { transform: translateX(0) skewX(-12deg); } 100% { transform: translateX(120%) skewX(-12deg); } }
 
 /* Calm motion (R, or prefers-reduced-motion): no wobble, shake, spinning or sliding. Fades stay. */
@@ -170,9 +170,9 @@ html[data-motion=calm] .cutin.go .cutin-band { animation: calm-fade 2s linear fo
   #subtitle { font-size: clamp(7px, 1.1vw, 12px); line-height: 1.3; }
   .utility { margin: 0; align-self: end; gap: 2.5vw; font-size: clamp(7px, 1.1vw, 12px); }
   #sound { font-size: clamp(7px, 1.1vw, 12px); }
-  h1 { font-size: clamp(64px, 17vw, 200px); }
-  .overlay .eyebrow { font-size: clamp(10px, 2.6vw, 30px); }
-  .overlay p { font-size: clamp(12px, 2.3vw, 25px); }
-  .overlay-action { font-size: clamp(13px, 2.9vw, 32px); }
-  .bucket-label { font-size: clamp(12px, 2.3vw, 26px); }
+  .overlay .eyebrow { font-size: min(3cqw, 30px); }
+  .overlay p { font-size: min(2.3cqw, 25px); }
+  .overlay-action { font-size: min(2.9cqw, 32px); }
+  .status { min-width: 0; }
+  #prompt, #subtitle { overflow-wrap: anywhere; }
 }

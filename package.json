@@ -10,6 +10,7 @@
     "dev": "vite --host 127.0.0.1",
     "build": "tsc --noEmit && vite build",
     "test": "vitest run",
+    "test:fit": "node scripts/text-fit.mjs",
     "typecheck": "tsc --noEmit",
     "build:electron:web": "tsc --noEmit && vite build",
     "electron:start": "npm run build:electron:web && electron .",
