@@ -1,0 +1,177 @@
+import { FIELD, RULES } from '../config';
+import { LEVEL_COUNT, loadLevel, type Peg, type Level, type Power } from '../levels';
+import { Rng } from '../rng';
+
+export type Phase = 'title' | 'aim' | 'flight' | 'clearing' | 'level-clear' | 'game-over' | 'complete';
+export type Effect = { type: 'power'; power: Power } | { type: 'bonus'; text: string; points: number };
+export function multiplierFor(oranges: number): number {
+  return RULES.tiers.find(([threshold]) => oranges >= threshold)![1];
+}
+
+/** Pure rules: all time is supplied by the fixed-step caller, all chance by Rng. */
+export class GameRules {
+  phase: Phase = 'title';
+  level: Level;
+  levelIndex = 0;
+  balls = RULES.startBalls;
+  score = 0;
+  shotBase = 0;
+  shotBonus = 0;
+  hitOrder: number[] = [];
+  orangeCleared = 0;
+  overtime = false;
+  guideShots = 0;
+  shotNumber = 0;
+  notice = '';
+  private clearTime = 0;
+  private clearIndex = 0;
+  private lastHitY = 0;
+  private longShotPaid = false;
+  private rng: Rng;
+
+  constructor(private seed: number) {
+    this.rng = new Rng(seed);
+    this.level = loadLevel(0, this.rng);
+  }
+  get multiplier() { return multiplierFor(this.orangeCleared); }
+  get shotScore() { return this.shotBase * this.multiplier + this.shotBonus; }
+  get orangesLeft() { return this.level.pegs.filter(p => p.color === 'orange' && !p.lit && !p.removed).length; }
+  get orangeTotal() { return this.level.pegs.filter(p => p.color === 'orange').length; }
+
+  start() {
+    this.rng = new Rng(this.seed);
+    this.balls = RULES.startBalls;
+    this.score = 0;
+    this.levelIndex = 0;
+    this.shotNumber = 0;
+    this.prepareLevel();
+  }
+  private prepareLevel() {
+    this.level = loadLevel(this.levelIndex, this.rng);
+    this.orangeCleared = 0;
+    this.overtime = false;
+    this.guideShots = 0;
+    this.resetShot();
+    this.phase = 'aim';
+    this.notice = this.level.name;
+  }
+  nextLevel() {
+    if (this.phase !== 'level-clear') return;
+    if (this.levelIndex + 1 >= LEVEL_COUNT) { this.phase = 'complete'; return; }
+    this.levelIndex++;
+    this.prepareLevel();
+  }
+  private resetShot() {
+    this.shotBase = 0;
+    this.shotBonus = 0;
+    this.hitOrder = [];
+    this.lastHitY = 0;
+    this.longShotPaid = false;
+  }
+  fire(): boolean {
+    if (this.phase !== 'aim' || this.balls <= 0) return false;
+    this.resetShot();
+    this.balls--;
+    this.shotNumber++;
+    this.phase = 'flight';
+    this.notice = '';
+    return true;
+  }
+  hit(pegId: number): Effect[] {
+    if (this.phase !== 'flight') return [];
+    const peg = this.level.pegs.find(p => p.id === pegId);
+    if (!peg || peg.lit || peg.removed || peg.color === 'steel') return [];
+    peg.lit = true;
+    this.hitOrder.push(peg.id);
+    this.shotBase += RULES.points[peg.color];
+    if (peg.color === 'orange') this.orangeCleared++;
+    const effects: Effect[] = [];
+    if (!this.longShotPaid && peg.y - this.lastHitY > RULES.longShotDistance) {
+      this.shotBonus += RULES.longShotBonus;
+      effects.push({ type: 'bonus', text: 'LONG SHOT', points: RULES.longShotBonus });
+      this.longShotPaid = true;
+    }
+    this.lastHitY = peg.y;
+    if (peg.color === 'green') {
+      effects.push({ type: 'power', power: this.level.power });
+      if (this.level.power === 'guide') this.guideShots = 4; // current shot + next three
+      if (this.level.power === 'shockwave') {
+        for (const other of this.level.pegs) {
+          if (!other.lit && !other.removed && other.color !== 'steel' && Math.hypot(other.x - peg.x, other.y - peg.y) < RULES.shockwaveRadius) {
+            effects.push(...this.hit(other.id));
+          }
+        }
+      }
+    }
+    if (this.orangesLeft === 0) { this.overtime = true; this.notice = 'OVERTIME'; }
+    return effects;
+  }
+  removeEarly(ids: number[]) {
+    for (const peg of this.level.pegs) if (ids.includes(peg.id) && peg.lit) peg.removed = true;
+  }
+  catchBall(): Effect[] {
+    if (this.phase !== 'flight' || this.overtime) return [];
+    this.balls++;
+    this.shotBonus += RULES.catcherBonus;
+    return [{ type: 'bonus', text: 'CATCH · FREE BALL', points: RULES.catcherBonus }];
+  }
+  bucket(x: number): number {
+    if (!this.overtime || this.phase !== 'flight') return 0;
+    const index = Math.max(0, Math.min(4, Math.floor(x / FIELD.width * 5)));
+    const pay = RULES.bucketPays[index]!;
+    this.shotBonus += pay;
+    this.notice = `OVERTIME +${pay.toLocaleString('en-US')}`;
+    return pay;
+  }
+  endShot(): Effect[] {
+    if (this.phase !== 'flight') return [];
+    const effects: Effect[] = [];
+    if (this.hitOrder.length >= 8) {
+      const points = (this.hitOrder.length - 7) * RULES.streakBonus;
+      this.shotBonus += points;
+      effects.push({ type: 'bonus', text: `${this.hitOrder.length} PEG STREAK`, points });
+    }
+    if (this.shotScore >= RULES.freeBallScore) {
+      this.balls++;
+      effects.push({ type: 'bonus', text: '25K · FREE BALL', points: 0 });
+    }
+    this.score += this.shotScore;
+    this.phase = 'clearing';
+    this.clearTime = 0;
+    this.clearIndex = 0;
+    if (this.guideShots) this.guideShots--;
+    return effects;
+  }
+  tick(dt: number): Peg[] {
+    if (this.phase !== 'clearing') return [];
+    this.clearTime += dt;
+    const popped: Peg[] = [];
+    while (this.clearIndex < this.hitOrder.length && this.clearTime >= this.clearIndex * RULES.clearInterval) {
+      const id = this.hitOrder[this.clearIndex++]!;
+      const peg = this.level.pegs.find(p => p.id === id)!;
+      if (!peg.removed) { peg.removed = true; popped.push(peg); }
+    }
+    if (this.clearTime >= this.hitOrder.length * RULES.clearInterval + 0.55) {
+      if (this.orangesLeft === 0) {
+        const pay = this.balls * RULES.unusedBallPay;
+        this.score += pay;
+        this.notice = `UNUSED BALLS +${pay.toLocaleString('en-US')} · +3 BALLS`;
+        this.balls += RULES.levelBalls;
+        this.phase = 'level-clear';
+      } else if (this.balls === 0) {
+        this.phase = 'game-over';
+        this.notice = 'A BEAUTIFUL FALL';
+      } else {
+        this.relocatePurple();
+        this.phase = 'aim';
+        this.notice = '';
+      }
+    }
+    return popped;
+  }
+  private relocatePurple() {
+    for (const p of this.level.pegs) if (p.color === 'purple' && !p.removed) p.color = 'blue';
+    const blue = this.level.pegs.filter(p => !p.removed && p.color === 'blue');
+    if (blue.length) blue[Math.floor(this.rng.next() * blue.length)]!.color = 'purple';
+  }
+}

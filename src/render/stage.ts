@@ -1,0 +1,246 @@
+import * as THREE from 'three';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { AIM, FIELD, PHYSICS, RULES, VIEW } from '../config';
+import type { Color, Peg } from '../levels';
+import type { GameCore, Cue } from '../game';
+import { Physics } from '../sim/physics';
+
+const COLORS: Record<Color, number> = { blue: 0x24cae5, orange: 0xff922e, purple: 0xc27aff, green: 0x9ffb64, steel: 0x627a92 };
+const material = (color: number) => new THREE.MeshBasicMaterial({ color });
+const circle = new THREE.CircleGeometry(1, 24);
+const ring = new THREE.RingGeometry(0.81, 1, 32);
+interface Spark { mesh: THREE.Mesh; vx: number; vy: number; life: number }
+
+/** Orthographic neon stage. Rendering reads core state but never changes it. */
+export class Stage {
+  readonly renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+  private scene = new THREE.Scene();
+  private camera = new THREE.OrthographicCamera(-5.15, 5.15, 6.695, -6.695, 0.1, 100);
+  private composer: EffectComposer;
+  private pegs = new THREE.InstancedMesh(circle, material(0xffffff), 200);
+  private rims = new THREE.InstancedMesh(ring, material(0xffffff), 200);
+  private bricks = new THREE.Group();
+  private balls = new Map<number, THREE.Mesh>();
+  private trails = new Map<number, { x: number; y: number; radius: number }[]>();
+  private trail = new THREE.InstancedMesh(circle, material(0xffffff), 160);
+  private launcher = new THREE.Group();
+  private catcher = new THREE.Group();
+  private buckets = new THREE.Group();
+  private bucketLabels: HTMLDivElement[] = [];
+  private guide = new THREE.InstancedMesh(circle, material(0x8fc7d5), 160);
+  private guideTime = -1;
+  private guideAngle = 100;
+  private sparks: Spark[] = [];
+  private labels: { el: HTMLDivElement; x: number; y: number; life: number }[] = [];
+  private flash = new Map<number, number>();
+  private pegLevel?: Peg[];
+  private dummy = new THREE.Object3D();
+  private color = new THREE.Color();
+  private lastTime = 0;
+  private observer: ResizeObserver;
+
+  constructor(private root: HTMLElement) {
+    this.renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
+    this.scene.background = new THREE.Color(0x050b19);
+    root.append(this.renderer.domElement);
+    this.camera.position.set(5, -6.5, 20);
+    this.camera.lookAt(5, -6.5, 0);
+    this.composer = new EffectComposer(this.renderer);
+    this.composer.addPass(new RenderPass(this.scene, this.camera));
+    this.composer.addPass(new UnrealBloomPass(new THREE.Vector2(800, 1040), VIEW.bloomStrength, VIEW.bloomRadius, VIEW.bloomThreshold));
+    this.composer.addPass(new OutputPass());
+    for (const mesh of [this.pegs, this.rims, this.trail, this.guide]) mesh.frustumCulled = false;
+    this.scene.add(this.pegs, this.rims, this.bricks, this.trail, this.launcher, this.catcher, this.buckets, this.guide);
+    this.pegs.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    this.rims.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    this.makeField();
+    this.makeLauncher();
+    this.makeCatcher();
+    this.observer = new ResizeObserver(() => this.resize());
+    this.observer.observe(root);
+    this.resize();
+  }
+  private resize() {
+    const { width, height } = this.root.getBoundingClientRect();
+    this.renderer.setSize(width, height);
+    this.composer.setSize(width, height);
+  }
+  private line(points: number[][], color: number, parent: THREE.Object3D = this.scene) {
+    const geometry = new THREE.BufferGeometry().setFromPoints(points.map(([x, y, z]) => new THREE.Vector3(x, -y!, z ?? 0)));
+    const line = new THREE.Line(geometry, new THREE.LineBasicMaterial({ color }));
+    parent.add(line);
+  }
+  private makeField() {
+    // A quiet star lattice: no image assets and no random draws from the game's RNG.
+    const stars: THREE.Vector3[] = [];
+    for (let y = 0.4; y < 13; y += 0.55) for (let x = 0.35; x < 10; x += 0.55) stars.push(new THREE.Vector3(x, -y, -0.3));
+    this.scene.add(new THREE.Points(new THREE.BufferGeometry().setFromPoints(stars),
+      new THREE.PointsMaterial({ color: 0x112337, size: 1.2, sizeAttenuation: false })));
+    this.line([[0.12, 0.2], [0.12, 12.8]], 0x244056);
+    this.line([[9.88, 0.2], [9.88, 12.8]], 0x244056);
+    this.line([[0.12, 0.2], [2.8, 0.2]], 0x244056);
+    this.line([[7.2, 0.2], [9.88, 0.2]], 0x244056);
+    this.line([[0.12, 12.8], [9.88, 12.8]], 0x244056);
+    for (let i = 0; i < 5; i++) {
+      this.line([[i * 2 + 0.08, 12.1], [i * 2 + 0.08, 12.95], [(i + 1) * 2 - 0.08, 12.95], [(i + 1) * 2 - 0.08, 12.1]], i === 2 ? 0xffc771 : 0x9b66d1, this.buckets);
+      const label = document.createElement('div');
+      label.className = `bucket-label${i === 2 ? ' jackpot' : ''}`;
+      label.textContent = `${RULES.bucketPays[i]! / 1000}K`;
+      label.style.left = `${(i * 2 + 1) * 10}%`;
+      this.root.append(label); this.bucketLabels.push(label);
+    }
+  }
+  private makeLauncher() {
+    const barrel = new THREE.Mesh(new THREE.PlaneGeometry(0.1, 0.64), material(0xc5f5ff));
+    barrel.position.set(0, -0.34, 0.3); this.launcher.add(barrel);
+    this.line([[-0.19, 0.54], [0, 0.76], [0.19, 0.54]], 0xc5f5ff, this.launcher);
+    const hub = new THREE.Mesh(ring, material(0x79dcea)); hub.scale.setScalar(0.22); this.launcher.add(hub);
+    this.launcher.position.set(FIELD.launcherX, -FIELD.launcherY, 0.2);
+  }
+  private makeCatcher() {
+    this.line([[-PHYSICS.catcherWidth / 2, -0.17], [-0.68, 0.15], [0.68, 0.15], [PHYSICS.catcherWidth / 2, -0.17]], 0x75f5da, this.catcher);
+    this.line([[-0.6, 0.23], [0.6, 0.23]], 0x24584f, this.catcher);
+  }
+  private instance(mesh: THREE.InstancedMesh, index: number, x: number, y: number, radius: number, color: number, z = 0) {
+    this.dummy.position.set(x, -y, z);
+    this.dummy.rotation.set(0, 0, 0);
+    this.dummy.scale.setScalar(radius);
+    this.dummy.updateMatrix();
+    mesh.setMatrixAt(index, this.dummy.matrix);
+    mesh.setColorAt(index, this.color.setHex(color));
+  }
+  private buildBricks(pegs: Peg[]) {
+    for (const object of [...this.bricks.children]) {
+      this.bricks.remove(object);
+      const mesh = object as THREE.Mesh;
+      mesh.geometry.dispose(); (mesh.material as THREE.Material).dispose();
+    }
+    for (const p of pegs) if (p.x2 !== undefined) {
+      const length = Math.hypot(p.x2 - p.x, p.y2! - p.y);
+      const mesh = new THREE.Mesh(new THREE.ShapeGeometry(this.capsule(length, p.radius)), material(COLORS[p.color]));
+      mesh.position.set((p.x + p.x2) / 2, -(p.y + p.y2!) / 2, 0.05);
+      mesh.rotation.z = -Math.atan2(p.y2! - p.y, p.x2 - p.x);
+      mesh.userData.pegId = p.id;
+      this.bricks.add(mesh);
+    }
+  }
+  private capsule(length: number, radius: number) {
+    const shape = new THREE.Shape();
+    shape.absarc(length / 2, 0, radius, -Math.PI / 2, Math.PI / 2, false);
+    shape.absarc(-length / 2, 0, radius, Math.PI / 2, Math.PI * 1.5, false);
+    shape.closePath(); return shape;
+  }
+  cue(cue: Cue) {
+    if (cue.type === 'hit' || cue.type === 'pop') {
+      const p = cue.peg, x = (p.x + (p.x2 ?? p.x)) / 2, y = (p.y + (p.y2 ?? p.y)) / 2;
+      this.flash.set(p.id, 1);
+      if (cue.type === 'hit') this.label(x, y, `+${cue.points}`, 'points');
+      for (let i = 0; i < 7; i++) {
+        const a = i * Math.PI * 2 / 7;
+        const mesh = new THREE.Mesh(circle, material(COLORS[p.color]));
+        mesh.position.set(x, -y, 0.5); mesh.scale.setScalar(0.025); this.scene.add(mesh);
+        this.sparks.push({ mesh, vx: Math.cos(a) * 1.2, vy: Math.sin(a) * 1.2, life: 0.45 });
+      }
+    } else if (cue.type === 'label') this.label(cue.x, cue.y, cue.text, 'bonus');
+    else if (cue.type === 'clear') this.label(5, 5.5, 'LEVEL CLEAR', 'celebrate');
+  }
+  private label(x: number, y: number, text: string, style: string) {
+    const el = document.createElement('div'); el.className = `float ${style}`; el.textContent = text;
+    this.root.append(el); this.labels.push({ el, x, y, life: style === 'points' ? 0.8 : 1.8 });
+  }
+  private updateGuide(core: GameCore) {
+    this.guide.visible = core.rules.phase === 'aim';
+    if (!this.guide.visible || (Math.abs(core.angle - this.guideAngle) < 0.025 && core.time - this.guideTime < 0.08)) return;
+    this.guideTime = core.time; this.guideAngle = core.angle;
+    const full = core.rules.guideShots > 0;
+    const length = full ? 40 : AIM.guideLengths[core.rules.level.act - 1]!;
+    const sim = new Physics(core.rules.level.pegs);
+    const b = sim.spawn(FIELD.launcherX, FIELD.launcherY, Math.sin(core.angle) * PHYSICS.fireSpeed, Math.cos(core.angle) * PHYSICS.fireSpeed);
+    let travelled = 0, count = 0, bounces = 0, lastX = b.x, lastY = b.y, spacing = 0;
+    for (let i = 0; i < 1800 && travelled < length && count < 160; i++) {
+      const events = sim.step();
+      const distance = Math.hypot(b.x - lastX, b.y - lastY);
+      travelled += distance; spacing += distance; lastX = b.x; lastY = b.y;
+      if (spacing > 0.23) {
+        this.instance(this.guide, count++, b.x, b.y, 0.023, 0x79aab8, 0.01); spacing = 0;
+      }
+      if (events.some(e => e.type === 'hit')) { bounces++; if (!full || bounces > 2) break; }
+      if (!sim.balls.length) break;
+    }
+    this.guide.count = count; this.guide.instanceMatrix.needsUpdate = true;
+    if (this.guide.instanceColor) this.guide.instanceColor.needsUpdate = true;
+  }
+  render(core: GameCore, realTime: number) {
+    const dt = Math.min(0.05, realTime - this.lastTime); this.lastTime = realTime;
+    const state = core.rules;
+    if (this.pegLevel !== state.level.pegs) {
+      this.pegLevel = state.level.pegs; this.buildBricks(state.level.pegs);
+      this.trails.clear(); this.flash.clear(); this.guideAngle = 100;
+      for (const label of this.labels) label.el.remove();
+      this.labels = [];
+      for (const spark of this.sparks) { this.scene.remove(spark.mesh); (spark.mesh.material as THREE.Material).dispose(); }
+      this.sparks = [];
+    }
+    let count = 0;
+    for (const p of state.level.pegs) {
+      if (p.removed || p.x2 !== undefined) continue;
+      const flash = this.flash.get(p.id) ?? 0;
+      const pulse = p.color === 'purple' ? 1 + Math.sin(realTime * 4) * 0.06 : 1;
+      const r = p.radius * pulse * (1 + flash * 0.2);
+      const color = p.lit ? 0xffedcc : COLORS[p.color];
+      this.instance(this.pegs, count, p.x, p.y, r * 0.7, color, 0.1);
+      this.instance(this.rims, count, p.x, p.y, r, COLORS[p.color], 0.08);
+      count++;
+    }
+    this.pegs.count = this.rims.count = count;
+    for (const mesh of [this.pegs, this.rims]) { mesh.instanceMatrix.needsUpdate = true; if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true; }
+    for (const object of this.bricks.children) {
+      const mesh = object as THREE.Mesh<THREE.ShapeGeometry, THREE.MeshBasicMaterial>;
+      const p = state.level.pegs.find(p => p.id === mesh.userData.pegId)!;
+      mesh.visible = !p.removed; mesh.material.color.setHex(p.lit ? 0xffedcc : COLORS[p.color]);
+    }
+    this.launcher.rotation.z = core.angle;
+    this.launcher.visible = state.phase !== 'flight' && state.phase !== 'clearing';
+    this.catcher.position.set(core.catcher, -PHYSICS.catcherY, 0.1);
+    this.catcher.visible = !state.overtime;
+    this.buckets.visible = state.overtime;
+    for (const label of this.bucketLabels) label.hidden = !state.overtime;
+    this.updateGuide(core);
+    let trailCount = 0;
+    for (const ball of core.physics.balls) {
+      let mesh = this.balls.get(ball.id);
+      if (!mesh) { mesh = new THREE.Mesh(circle, material(0xf2fcff)); this.balls.set(ball.id, mesh); this.scene.add(mesh); }
+      mesh.position.set(ball.x, -ball.y, 0.4); mesh.scale.setScalar(ball.radius);
+      const history = this.trails.get(ball.id) ?? [];
+      history.unshift({ x: ball.x, y: ball.y, radius: ball.radius }); history.length = Math.min(22, history.length); this.trails.set(ball.id, history);
+      history.forEach((p, i) => {
+        if (trailCount < 160) this.instance(this.trail, trailCount++, p.x, p.y, p.radius * 0.65 * (1 - i / 22), state.multiplier >= 5 ? 0xb88a2f : 0x397282, 0.2);
+      });
+    }
+    for (const [id, mesh] of this.balls) if (!core.physics.balls.some(b => b.id === id)) {
+      this.scene.remove(mesh); (mesh.material as THREE.Material).dispose(); this.balls.delete(id); this.trails.delete(id);
+    }
+    this.trail.count = trailCount; this.trail.instanceMatrix.needsUpdate = true;
+    if (this.trail.instanceColor) this.trail.instanceColor.needsUpdate = true;
+    for (const [id, value] of this.flash) this.flash.set(id, Math.max(0, value - dt * 4));
+    this.sparks = this.sparks.filter(s => {
+      s.life -= dt;
+      if (s.life <= 0) { this.scene.remove(s.mesh); (s.mesh.material as THREE.Material).dispose(); return false; }
+      s.mesh.position.x += s.vx * dt; s.mesh.position.y -= s.vy * dt; s.mesh.scale.setScalar(0.025 * s.life / 0.45); return true;
+    });
+    const zoom = core.lastApproach ? 1.07 : 1;
+    this.camera.zoom += (zoom - this.camera.zoom) * Math.min(1, dt * 6); this.camera.updateProjectionMatrix();
+    this.labels = this.labels.filter(label => {
+      label.life -= dt;
+      if (label.life <= 0) { label.el.remove(); return false; }
+      label.y -= dt * 0.5;
+      const pos = new THREE.Vector3(label.x, -label.y, 0).project(this.camera);
+      label.el.style.left = `${(pos.x + 1) * 50}%`; label.el.style.top = `${(1 - pos.y) * 50}%`;
+      label.el.style.opacity = `${Math.min(1, label.life * 2)}`; return true;
+    });
+    this.composer.render();
+  }
+}

@@ -1,0 +1,89 @@
+# Glowfall
+
+A one-button, neon peg-clearing arcade game. Time the swinging launcher, light every orange target, and catch a free ball on the way down. Original visuals and synthesized sound; no external assets.
+
+| Portrait · 1050 × 1680 | Landscape · 1680 × 1050 |
+| --- | --- |
+| <img src="docs/media/portrait.png" width="315" alt="Portrait mid-shot: glowing orange pegs, ball trails, score above and orange meter below"> | <img src="docs/media/landscape.png" width="600" alt="Landscape mid-shot: centred neon field with score and target panels at the sides"> |
+
+## Run
+
+Node 24 or newer, npm, and a WebGL2-capable browser:
+
+```sh
+npm install
+npm run dev          # http://127.0.0.1:5173
+npm run build        # dist/index.html: one self-contained, offline HTML file
+open dist/index.html
+```
+
+The root `index.html` is the Vite source entry, not the standalone build. `?seed=42` makes colour selection reproducible. `?debug=1` shows the seed and exposes `window.glowfall` for inspection (`?test` exposes the same handle without the readout).
+
+## Play
+
+- **Space**, click, or touch: start from the title, fire during aim, advance a level-clear banner, or restart after a run.
+- The launcher swings ±80° from straight down, easing at each end. Press when it points where you want. No charging or steering.
+- **Hold Space** during flight for ×2 fast-forward. Auto-repeated keydowns never fire another ball.
+- **C:** reserved credit input; intentionally does nothing in free play. A JoyToKey hold-to-exit mapping belongs outside the game.
+- **F11:** toggle fullscreen. Desktop **`--fullscreen`** starts fullscreen; desktop **Escape** quits. In the browser, Escape leaves browser fullscreen.
+- **SOUND ON/OFF:** mute is remembered. Audio unlocks on the first input.
+
+Start with 10 balls. Blue pegs pay 10, orange 100, purple 500. The purple relocates each shot. Orange tiers increase the multiplier at 10/15/19/22 to ×2/×3/×5/×10. Lit pegs pop in hit order when the shot ends. Long falls, peg streaks and catches award style bonuses. A 25,000-point shot awards one free ball; each catcher catch awards another.
+
+Two green pegs activate the level's power: multiball, big ball, a three-shot extended guide, or shockwave. On the last orange approach, time slows to 20%; lighting it opens five Overtime buckets (10k / 25k / 100k / 25k / 10k). Clearing a level pays 10,000 per unused ball **without consuming those balls**, then adds three.
+
+This playable-core build contains levels 1–6 (Acts I–II), ending at an Act II completion screen. Session HI is deliberately session-only. Attract/demo, persistent top-ten initials, credit mode, continue, music, levels 7–12 and elaborate Overtime presentation are not implemented.
+
+## Test
+
+```sh
+npm run typecheck
+npm test
+npm run build
+```
+
+Vitest runs in Node: maximum-speed peg-row collision, capsule/kinematic response, stuck-ball recovery, scoring/multiplier/free-ball/win/loss rules, powers, and all six level validators. The integrated seeded soak fires **200 shots** across all six levels (including multiball and big ball); every ball must leave or be caught within 20 seconds of simulation time. No wall-clock timers or rendering are needed by these tests.
+
+To regenerate the two mid-shot documentation images against a running dev server:
+
+```sh
+npx playwright install --only-shell chromium
+npm run dev -- --port 5188 --strictPort
+# In another terminal:
+node scripts/capture.mjs
+```
+
+`GLOWFALL_URL` can select a different dev/preview URL. Capture asserts a live ball, correct orientation, non-overlapping portrait bands, and no renderer errors.
+
+## Desktop (Electron)
+
+The desktop wrapper is copied and adapted from [Neon Reef](../vicky/README.md): private `glowfall://app` protocol, sandboxed renderer with no Node integration, no remote navigation, maximized display-aware window, F11 toggle and Escape exit.
+
+```sh
+npm run electron:start      # build and launch
+npm run electron:dev        # Vite hot reload inside Electron on port 5174
+npm run electron:smoke      # real window, WebGL, Space start/fire, peg hit, audio unlock,
+                           # shot resolution and tall-window portrait HUD
+npm run build:electron:win  # Windows x64 portable + NSIS installer
+```
+
+Smoke screenshots are saved as `dist_electron/electron-smoke.png` and `dist_electron/electron-smoke-portrait.png`. Normal desktop launches maximize; append `--fullscreen` to the executable for fullscreen on launch.
+
+Artifacts have distinct names: `Glowfall-0.1.0-win-x64-portable.exe` and `Glowfall-0.1.0-win-x64-setup.exe`. `.github/workflows/release-electron.yml` typechecks, tests, smoke-tests and builds on Windows for pushes/PRs; main refreshes a rolling **latest** prerelease, and `v*` tags publish versioned releases. Windows packaging is configured in that workflow; it has not been run locally on macOS.
+
+The dependency versions follow Neon Reef. `npm audit` currently reports six moderate transitive build-tool findings under electron-builder/minimatch; fixing them requires a separate dependency review rather than an automatic breaking downgrade.
+
+## Code map
+
+- `src/config.ts`, `src/rng.ts`: tunables and Neon Reef's mulberry32 seeded PRNG.
+- `src/sim/physics.ts`: custom 2D circles/capsules, walls, steel, kinematic velocities, catcher and exits. Fixed 1/240 s step; adaptive microsteps bound relative travel to half the smallest collider radius. No ball/ball contacts. Lit supports pop after 1.5 s near rest; after 3 s the ball ignores pegs and drops.
+- `src/rules/game.ts`: pure rules/state machine. Receives simulation time and RNG, never imports Three.js or reads wall-clock time.
+- `src/game.ts`: platform-independent coordinator; applies physical hits and powers, resolves shots, and emits presentation cues. This is the integration point for later demo/credit/score adapters.
+- `src/levels/*.json`, `src/levels/index.ts`: six authored row/ring/capsule layouts, orange candidate IDs, seeded colours, and bounds/overlap validation. IDs expand in row → ring → brick → steel order; `orangeSpots` explicitly marks eligible IDs.
+- `src/render/stage.ts`: orthographic Three.js, instanced pegs, bloom/output pass, launcher, predictive dotted guide, trails, hit sparks, ordered pops, floating scores and basic Overtime buckets.
+- `src/ui/hud.ts`, `src/style.css`: portrait top/bottom bands; centred landscape field with side panels.
+- `src/audio/sound.ts`: small extensible Web Audio `SoundEngine`: rising pentatonic FM peg blips, fire, pop and clear. No music.
+- `src/app.ts`, `src/main.ts`: fixed-step accumulator, one-button input, fast-forward, layout and browser bootstrap. Hidden tabs pause rather than accumulate simulation debt.
+- `electron/`, `scripts/`, `.github/workflows/`: offline desktop shell, smoke/dev/capture tooling and Windows releases.
+
+See [GAME_DESIGN.md](GAME_DESIGN.md) for the full design. Bounce/gravity, green locations, guide lengths, ball economy and Overtime rewards are initial tuning values, not cabinet playtest results.

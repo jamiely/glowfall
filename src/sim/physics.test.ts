@@ -1,0 +1,42 @@
+import { describe, expect, it } from 'vitest';
+import { PHYSICS } from '../config';
+import type { Peg } from '../levels';
+import { Physics } from './physics';
+
+const peg = (id: number, x: number, y: number, extra: Partial<Peg> = {}): Peg => ({
+  id, x, y, radius: 0.16, color: 'orange', orangeCandidate: true, lit: false, removed: false, ...extra,
+});
+
+describe('custom fixed-step physics', () => {
+  it('never tunnels through a row at max speed, including grazing trajectories', () => {
+    const row = Array.from({ length: 9 }, (_, i) => peg(i, i + 1, 5));
+    for (const p of row) for (const offset of [-0.2, 0, 0.2]) {
+      const sim = new Physics(row);
+      sim.spawn(p.x + offset, 4, 0, PHYSICS.maxSpeed);
+      const hits: number[] = [];
+      for (let i = 0; i < 25; i++) for (const e of sim.step()) if (e.type === 'hit') hits.push(e.pegId);
+      expect(hits).toContain(p.id);
+    }
+  });
+  it('resolves a ball cradled between two unlit steel pegs within 3 seconds', () => {
+    const sim = new Physics([peg(1, 4.8, 5, { color: 'steel' }), peg(2, 5.2, 5, { color: 'steel' })]);
+    const ball = sim.spawn(5, 5 - Math.sqrt((0.16 + PHYSICS.ballRadius) ** 2 - 0.2 ** 2), 0, 0);
+    for (let i = 0; i < 3 / PHYSICS.dt; i++) sim.step();
+    expect(ball.dropping || ball.y > 5).toBe(true);
+  });
+  it('pops lit supports at 1.5 seconds before the forced drop', () => {
+    const sim = new Physics([peg(1, 4.8, 5, { lit: true }), peg(2, 5.2, 5, { lit: true })]);
+    sim.spawn(5, 5 - Math.sqrt((0.16 + PHYSICS.ballRadius) ** 2 - 0.2 ** 2), 0, 0);
+    const removed: number[] = [];
+    for (let i = 0; i < 2 / PHYSICS.dt; i++) for (const e of sim.step()) if (e.type === 'stuck-clear') removed.push(...e.pegIds);
+    expect(removed).toEqual(expect.arrayContaining([1, 2]));
+  });
+  it('collides with capsules and responds to kinematic surface velocity', () => {
+    const sim = new Physics([peg(1, 3, 5, { x2: 7, y2: 5, vy: -2 })]);
+    const ball = sim.spawn(5, 4.6, 0, 10);
+    let hit = false;
+    for (let i = 0; i < 6; i++) hit ||= sim.step().some(e => e.type === 'hit');
+    expect(hit).toBe(true);
+    expect(ball.vy).toBeLessThan(-2);
+  });
+});

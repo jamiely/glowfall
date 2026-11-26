@@ -1,0 +1,90 @@
+import { catcherX, FIELD, launcherAngle, PHYSICS, RULES, VIEW } from './config';
+import { GameRules, type Effect } from './rules/game';
+import { Physics, type Ball } from './sim/physics';
+import type { Peg } from './levels';
+
+export type Cue =
+  | { type: 'hit' | 'pop'; peg: Peg; points: number }
+  | { type: 'label'; x: number; y: number; text: string }
+  | { type: 'fire' | 'clear' };
+
+/** Platform-independent coordinator, shared by the browser and headless soak test. */
+export class GameCore {
+  rules: GameRules;
+  physics: Physics;
+  time = 0;
+  cues: Cue[] = [];
+  constructor(seed: number) {
+    this.rules = new GameRules(seed);
+    this.physics = new Physics(this.rules.level.pegs);
+  }
+  get angle() { return launcherAngle(this.time); }
+  get catcher() { return catcherX(this.time); }
+  get lastApproach() {
+    if (this.rules.phase !== 'flight' || this.rules.overtime || this.rules.orangesLeft !== 1) return false;
+    const peg = this.rules.level.pegs.find(p => p.color === 'orange' && !p.lit && !p.removed)!;
+    return this.physics.balls.some(b => Math.hypot(b.x - peg.x, b.y - peg.y) < 2.2 &&
+      (peg.x - b.x) * b.vx + (peg.y - b.y) * b.vy > 0);
+  }
+  get timeScale() { return this.lastApproach ? VIEW.slowMotion : 1; }
+  press() {
+    const phase = this.rules.phase;
+    if (phase === 'title' || phase === 'game-over' || phase === 'complete') {
+      this.rules.start(); this.resetPhysics();
+    } else if (phase === 'level-clear') {
+      this.rules.nextLevel(); this.resetPhysics();
+    } else if (this.rules.fire()) {
+      this.physics.spawn(FIELD.launcherX, FIELD.launcherY, Math.sin(this.angle) * PHYSICS.fireSpeed, Math.cos(this.angle) * PHYSICS.fireSpeed);
+      this.cues.push({ type: 'fire' });
+    }
+  }
+  private resetPhysics() {
+    this.physics = new Physics(this.rules.level.pegs);
+    this.time = 0;
+  }
+  private effects(effects: Effect[], ball?: Ball) {
+    for (const e of effects) {
+      if (e.type === 'bonus') {
+        this.cues.push({ type: 'label', x: ball?.x ?? 5, y: ball?.y ?? 6,
+          text: `${e.text}${e.points ? ` +${e.points.toLocaleString('en-US')}` : ''}` });
+      } else if (e.power === 'multiball' && ball) {
+        this.physics.spawn(ball.x, ball.y, -ball.vx + 1, -Math.max(3, Math.abs(ball.vy)), ball.radius);
+        this.cues.push({ type: 'label', x: ball.x, y: ball.y, text: 'MULTIBALL' });
+      } else if (e.power === 'big-ball') {
+        for (const b of this.physics.balls) b.radius = PHYSICS.ballRadius * 2;
+        this.cues.push({ type: 'label', x: ball?.x ?? 5, y: ball?.y ?? 6, text: 'BIG BALL' });
+      } else {
+        this.cues.push({ type: 'label', x: ball?.x ?? 5, y: ball?.y ?? 6, text: e.power.toUpperCase() });
+      }
+    }
+  }
+  step(dt = PHYSICS.dt) {
+    this.time += dt;
+    if (this.rules.phase === 'flight') {
+      for (const e of this.physics.step(dt, this.rules.overtime, this.catcher)) {
+        if (e.type === 'hit') {
+          const ball = this.physics.balls.find(b => b.id === e.ballId);
+          const before = new Set(this.rules.hitOrder);
+          this.effects(this.rules.hit(e.pegId), ball);
+          for (const id of this.rules.hitOrder) if (!before.has(id)) {
+            const peg = this.rules.level.pegs.find(p => p.id === id)!;
+            this.cues.push({ type: 'hit', peg, points: this.rules.multiplier * RULES.points[peg.color] });
+          }
+        } else if (e.type === 'stuck-clear') {
+          this.rules.removeEarly(e.pegIds);
+          for (const id of e.pegIds) this.cues.push({ type: 'pop', peg: this.rules.level.pegs.find(p => p.id === id)!, points: 0 });
+        } else if (e.type === 'catcher-catch') {
+          this.effects(this.rules.catchBall());
+        } else if (this.rules.overtime) {
+          const points = this.rules.bucket(e.x);
+          this.cues.push({ type: 'label', x: e.x, y: 11.8, text: `+${points.toLocaleString('en-US')}` });
+        }
+      }
+      if (!this.physics.balls.length) this.effects(this.rules.endShot());
+    }
+    const oldPhase = this.rules.phase;
+    for (const peg of this.rules.tick(dt)) this.cues.push({ type: 'pop', peg, points: 0 });
+    if (oldPhase === 'clearing' && this.rules.phase === 'level-clear') this.cues.push({ type: 'clear' });
+  }
+  drainCues() { return this.cues.splice(0); }
+}

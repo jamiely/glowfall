@@ -1,0 +1,44 @@
+/** World units: field is 10 wide × 13 tall; positive y points down. */
+export const FIELD = { width: 10, height: 13, launcherX: 5, launcherY: 0.55 };
+export const PHYSICS = {
+  dt: 1 / 240,
+  gravity: 12,
+  ballRadius: 0.115,
+  pegRadius: 0.16,
+  fireSpeed: 11,
+  maxSpeed: 30,
+  restitution: 0.76,
+  steelRestitution: 0.94,
+  wallRestitution: 0.8,
+  restSpeed: 0.7,
+  earlyPopSeconds: 1.5,
+  dropSeconds: 3,
+  catcherY: 12.55,
+  catcherWidth: 1.65,
+  catcherPeriod: 5.5,
+};
+export const RULES = {
+  startBalls: 10,
+  levelBalls: 3,
+  unusedBallPay: 10_000,
+  freeBallScore: 25_000,
+  orangeCount: 25,
+  points: { blue: 10, orange: 100, purple: 500, green: 10, steel: 0 },
+  tiers: [[22, 10], [19, 5], [15, 3], [10, 2], [0, 1]] as const,
+  longShotDistance: 6.5,
+  longShotBonus: 2500,
+  catcherBonus: 1000,
+  streakBonus: 1000,
+  clearInterval: 0.04,
+  bucketPays: [10_000, 25_000, 100_000, 25_000, 10_000],
+  shockwaveRadius: 1.4,
+};
+export const AIM = { maxAngle: 80 * Math.PI / 180, sweepSeconds: 2.4, guideLengths: [6, 3.8] };
+export const VIEW = { bloomStrength: 0.8, bloomRadius: 0.45, bloomThreshold: 0.7, slowMotion: 0.2 };
+
+export function launcherAngle(time: number): number {
+  return Math.sin(time * Math.PI / AIM.sweepSeconds) * AIM.maxAngle;
+}
+export function catcherX(time: number): number {
+  return 5 + 3.8 * Math.sin(time * Math.PI * 2 / PHYSICS.catcherPeriod);
+}

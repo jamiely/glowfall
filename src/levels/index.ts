@@ -1,0 +1,108 @@
+import firstLight from './01-first-light.json';
+import orbitGarden from './02-orbit-garden.json';
+import afterglow from './03-afterglow.json';
+import prismRails from './04-prism-rails.json';
+import steelHalo from './05-steel-halo.json';
+import luminousCascade from './06-luminous-cascade.json';
+import { FIELD, PHYSICS, RULES } from '../config';
+import { Rng } from '../rng';
+
+export type Color = 'blue' | 'orange' | 'purple' | 'green' | 'steel';
+export type Power = 'multiball' | 'big-ball' | 'guide' | 'shockwave';
+export interface Peg {
+  id: number;
+  x: number; y: number;
+  x2?: number; y2?: number;
+  radius: number;
+  color: Color;
+  orangeCandidate: boolean;
+  lit: boolean;
+  removed: boolean;
+  /** Kinematic velocity, supplied with position by the caller each fixed step. */
+  vx?: number; vy?: number;
+}
+export interface Level {
+  id: number; name: string; act: number; power: Power; pegs: Peg[];
+}
+interface LevelData {
+  id: number; name: string; act: number; power: string;
+  orangeSpots: number[];
+  rows?: { y: number; xs: number[] }[];
+  rings?: { x: number; y: number; radius: number; count: number; offset: number }[];
+  bricks?: number[][];
+  steel?: number[][];
+}
+const data: LevelData[] = [firstLight, orbitGarden, afterglow, prismRails, steelHalo, luminousCascade];
+export const LEVEL_COUNT = data.length;
+
+/** Closest point on a capsule's centre segment (also handles circles). */
+export function closestPoint(p: Pick<Peg, 'x' | 'y' | 'x2' | 'y2'>, x: number, y: number) {
+  const dx = (p.x2 ?? p.x) - p.x, dy = (p.y2 ?? p.y) - p.y;
+  const length2 = dx * dx + dy * dy;
+  const t = length2 ? Math.max(0, Math.min(1, ((x - p.x) * dx + (y - p.y) * dy) / length2)) : 0;
+  return { x: p.x + dx * t, y: p.y + dy * t };
+}
+
+export function validateLevel(level: Level): string[] {
+  const errors: string[] = [];
+  const ids = new Set<number>();
+  for (const p of level.pegs) {
+    if (ids.has(p.id)) errors.push(`duplicate id ${p.id}`);
+    ids.add(p.id);
+    for (const [x, y] of [[p.x, p.y], [p.x2 ?? p.x, p.y2 ?? p.y]]) {
+      if (![x, y, p.radius].every(Number.isFinite) || p.radius <= 0 ||
+          x! - p.radius < 0 || x! + p.radius > FIELD.width ||
+          y! - p.radius < 1.3 || y! + p.radius > PHYSICS.catcherY - 0.5) errors.push(`outside field: ${p.id}`);
+    }
+  }
+  // Segment-to-segment distance is attained at an endpoint unless the segments cross.
+  for (let i = 0; i < level.pegs.length; i++) {
+    const a = level.pegs[i]!;
+    for (const b of level.pegs.slice(i + 1)) {
+      const distance = (p: Peg, q: Peg) => Math.min(...[[p.x, p.y], [p.x2 ?? p.x, p.y2 ?? p.y]].map(([x, y]) => {
+        const c = closestPoint(q, x!, y!);
+        return Math.hypot(x! - c.x, y! - c.y);
+      }));
+      const orient = (p: Peg, x: number, y: number) => ((p.x2 ?? p.x) - p.x) * (y - p.y) - ((p.y2 ?? p.y) - p.y) * (x - p.x);
+      const crosses = orient(a, b.x, b.y) * orient(a, b.x2 ?? b.x, b.y2 ?? b.y) < 0 &&
+        orient(b, a.x, a.y) * orient(b, a.x2 ?? a.x, a.y2 ?? a.y) < 0;
+      if (crosses || Math.min(distance(a, b), distance(b, a)) < a.radius + b.radius + 0.02) errors.push(`overlap: ${a.id}/${b.id}`);
+    }
+  }
+  if (level.pegs.filter(p => p.orangeCandidate).length < RULES.orangeCount + 3) errors.push('not enough orange spots');
+  if (level.pegs.filter(p => p.color === 'orange').length !== RULES.orangeCount) errors.push('expected 25 oranges');
+  if (level.pegs.filter(p => p.color === 'green').length !== 2) errors.push('expected 2 greens');
+  if (level.pegs.filter(p => p.color === 'purple').length !== 1) errors.push('expected 1 purple');
+  return errors;
+}
+
+export function loadLevel(index: number, rng: Rng): Level {
+  const source = data[index];
+  if (!source) throw new Error(`Unknown level index ${index}`);
+  const pegs: Peg[] = [];
+  const add = (x: number, y: number, extra: Partial<Peg> = {}) => pegs.push({
+    id: pegs.length, x, y, radius: PHYSICS.pegRadius, color: 'blue',
+    orangeCandidate: true, lit: false, removed: false, ...extra,
+  });
+  for (const row of source.rows ?? []) for (const x of row.xs) add(x, row.y);
+  for (const ring of source.rings ?? []) for (let i = 0; i < ring.count; i++) {
+    const angle = i * Math.PI * 2 / ring.count + ring.offset;
+    add(ring.x + Math.cos(angle) * ring.radius, ring.y + Math.sin(angle) * ring.radius);
+  }
+  for (const [x, y, x2, y2] of source.bricks ?? []) add(x!, y!, { x2, y2, radius: 0.14 });
+  for (const [x, y, radius] of source.steel ?? []) add(x!, y!, { radius, color: 'steel', orangeCandidate: false });
+  for (const p of pegs) p.orangeCandidate = p.color !== 'steel' && source.orangeSpots.includes(p.id);
+  if (source.orangeSpots.some(id => !pegs[id] || pegs[id]!.color === 'steel')) throw new Error(`${source.name}: invalid orange spot`);
+  const candidates = pegs.filter(p => p.orangeCandidate);
+  for (let i = candidates.length - 1; i > 0; i--) {
+    const j = Math.floor(rng.next() * (i + 1));
+    [candidates[i], candidates[j]] = [candidates[j]!, candidates[i]!];
+  }
+  candidates.slice(0, RULES.orangeCount).forEach(p => { p.color = 'orange'; });
+  candidates.slice(RULES.orangeCount, RULES.orangeCount + 2).forEach(p => { p.color = 'green'; });
+  candidates[RULES.orangeCount + 2]!.color = 'purple';
+  const level = { ...source, power: source.power as Power, pegs };
+  const errors = validateLevel(level);
+  if (errors.length) throw new Error(`${source.name}: ${errors.join(', ')}`);
+  return level;
+}
