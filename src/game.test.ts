@@ -1,9 +1,69 @@
 import { expect, it } from 'vitest';
 import { GameCore } from './game';
 import { AIM, FIELD, PHYSICS } from './config';
-import { LEVEL_COUNT, loadLevel } from './levels';
+import { LEVEL_COUNT, loadLevel, type Peg, type Power } from './levels';
 import { Rng } from './rng';
 import { Physics } from './sim/physics';
+
+const peg = (id: number, x: number, y: number, color: Peg['color'] = 'blue'): Peg => ({
+  id, x, y, color, orangeCandidate: color === 'orange', radius: 0.18, lit: false, removed: false,
+});
+function powered(power: Power, pegs: Peg[]) {
+  const g = new GameCore(42); g.press();
+  g.rules.level = { ...g.rules.level, power, pegs: [peg(99, 9, 3, 'green'), ...pegs, peg(100, 9, 10, 'orange')] };
+  g.physics = new Physics(g.rules.level.pegs); g.rules.fire();
+  g.physics.spawn(5, 2, 0, 5);
+  // Use the real green-hit effects path, without relying on a pendulum angle.
+  g.physics.balls[0]!.x = 9; g.physics.balls[0]!.y = 2.7;
+  g.step();
+  return g;
+}
+
+it('fireball lights a row and a brick without bouncing; steel still bounces', () => {
+  const g = powered('fireball', [peg(1, 5, 4), { ...peg(2, 4.8, 5), x2: 5.2, y2: 5 }, peg(3, 5, 6), peg(4, 5, 8, 'steel')]);
+  const b = g.physics.balls[0]!; expect(b.fireball).toBe(true);
+  b.x = 5; b.y = 3; b.vx = 0; b.vy = 5;
+  while (b.y < 7) { g.step(); expect(b.vy).toBeGreaterThan(0); }
+  expect([1, 2, 3].every(id => g.rules.level.pegs.find(p => p.id === id)!.lit)).toBe(true);
+  while (b.vy > 0) g.step();
+  expect(b.vy).toBeLessThan(0);
+});
+
+it('sugar magnet gently bends toward an unlit orange', () => {
+  const g = powered('magnet', [peg(1, 7, 5, 'orange')]);
+  const b = g.physics.balls[0]!; expect(b.magnet).toBe(true);
+  b.x = 5; b.y = 3; b.vx = 0; b.vy = 2;
+  const plain = new Physics(g.rules.level.pegs); const control = plain.spawn(5, 3, 0, 2);
+  for (let i = 0; i < 48; i++) { g.step(); plain.step(); }
+  expect(b.x).toBeGreaterThan(control.x + 0.02);
+  expect(b.vx).toBeLessThan(0.61);
+});
+
+it('sticky gum pauses a new hit for a quarter second, then releases its bounce', () => {
+  const g = powered('gumball', [peg(1, 5, 4)]);
+  const b = g.physics.balls[0]!; expect(b.gumball).toBe(true);
+  b.gumTime = 0; b.x = 5; b.y = 3; b.vx = 0; b.vy = 5;
+  while (!b.gumHits.has(1)) g.step();
+  const y = b.y;
+  for (let i = 0; i < 58; i++) g.step();
+  expect(b.y).toBe(y); expect(b.vy).toBe(0); expect(b.dropping).toBe(false);
+  for (let i = 0; i < 4; i++) g.step();
+  expect(b.y).toBeLessThan(y); expect(b.vy).toBeLessThan(0);
+});
+
+it('big mouth catches beyond the normal rim for four shots then reverts', () => {
+  const g = powered('wide-catcher', []);
+  expect(g.rules.wideCatcherShots).toBe(4);
+  for (let shot = 0; shot < 5; shot++) {
+    expect(g.catcherWidth).toBe(PHYSICS.catcherWidth * (shot < 4 ? 2 : 1));
+    g.physics.balls = [];
+    const b = g.physics.spawn(5 + PHYSICS.catcherWidth * 0.75, PHYSICS.catcherY - 0.01, 0, 5);
+    const events = g.physics.step(PHYSICS.dt, false, 5, g.catcherWidth);
+    expect(events.some(e => e.type === 'catcher-catch')).toBe(shot < 4);
+    if (shot === 4) expect(g.physics.balls).toContain(b);
+    g.rules.endShot(); g.rules.tick(10); g.rules.fire();
+  }
+});
 
 it('continue rebuilds physics on the fresh field, so restored pegs collide again', () => {
   const g = new GameCore(42);
@@ -17,11 +77,12 @@ it('continue rebuilds physics on the fresh field, so restored pegs collide again
   expect(g.physics.pegs.some(p => p.removed)).toBe(false);
 });
 
-it('200 seeded shots across levels 1–6 all drain or catch within 20 seconds', () => {
+it('200 seeded shots across all 12 levels all drain or catch within 20 seconds', () => {
   const rng = new Rng(20261125);
   let maxDuration = 0;
   let catches = 0;
   let multiball = false, bigBall = false;
+  const fired = new Set<string>();
   for (let shot = 0; shot < 200; shot++) {
     const g = new GameCore(shot + 1);
     g.press();
@@ -36,12 +97,16 @@ it('200 seeded shots across levels 1–6 all drain or catch within 20 seconds', 
       g.step();
       multiball ||= g.physics.balls.length > 1;
       bigBall ||= g.physics.balls.some(b => b.radius === PHYSICS.ballRadius * 2);
-      for (const cue of g.drainCues()) if (cue.type === 'label' && cue.text.startsWith('CATCH')) catches++;
+      for (const cue of g.drainCues()) {
+        if (cue.type === 'label' && cue.text.startsWith('CATCH')) catches++;
+        if (cue.type === 'stamp') fired.add(cue.text);
+      }
       elapsed += PHYSICS.dt;
     }
     expect(g.physics.balls, `shot=${shot} level=${g.rules.level.id} elapsed=${elapsed}`).toHaveLength(0);
     maxDuration = Math.max(maxDuration, elapsed);
   }
+  for (const stamp of ['FIREBALL!', 'MAGNET!', 'STICKY!', 'BIG MOUTH!']) expect(fired.has(stamp), stamp).toBe(true);
   expect(multiball).toBe(true);
   expect(bigBall).toBe(true);
   console.log(`seeded soak: 200/200 shots drained; max=${maxDuration.toFixed(3)}s; catches=${catches}; multiball=${multiball}; bigBall=${bigBall}; seed=20261125`);

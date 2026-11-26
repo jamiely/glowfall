@@ -56,6 +56,19 @@ beforeEach(() => {
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 
 describe('synthesized cartoon stingers', () => {
+  it('gives each new power distinct synthesized voices', () => {
+    const signatures = ['FIREBALL!', 'MAGNET!', 'STICKY!', 'BIG MOUTH!'].map(text => {
+      ctx.currentTime += 3; ctx.oscillators = []; ctx.noiseSources = [];
+      sound.cue({ type: 'stamp', text });
+      const signature = { noise: ctx.noiseSources.length, voices: ctx.oscillators.map(o => ({
+        type: o.type, start: o.frequency.setValueAtTime.mock.calls.map(([value]) => value),
+        bends: o.frequency.exponentialRampToValueAtTime.mock.calls.map(([value]) => value),
+      })) };
+      expect(signature.noise + signature.voices.length).toBeGreaterThan(0);
+      return JSON.stringify(signature);
+    });
+    expect(new Set(signatures).size).toBe(4);
+  });
   it('launches a dropping thunk, cannon noise and click, and an up/away noise whoosh', () => {
     sound.cue({ type: 'fire' });
     expect(startsAt(120)[0]!.frequency.exponentialRampToValueAtTime).toHaveBeenCalledWith(50, 10.22);

@@ -22,6 +22,7 @@ export class GameCore {
   }
   get angle() { return launcherAngle(this.time); }
   get catcher() { return catcherX(this.time); }
+  get catcherWidth() { return PHYSICS.catcherWidth * (this.rules.wideCatcherShots ? 2 : 1); }
   get lastApproach() {
     if (this.rules.phase !== 'flight' || this.rules.overtime || this.rules.orangesLeft !== 1) return false;
     const peg = this.rules.level.pegs.find(p => p.color === 'orange' && !p.lit && !p.removed)!;
@@ -56,14 +57,18 @@ export class GameCore {
         if (e.text === 'FREE BALL!') { this.cues.push({ type: 'stamp', text: e.text }); continue; }
         this.cues.push({ type: 'label', x: ball?.x ?? 5, y: ball?.y ?? 6,
           text: `${e.text}${e.points ? ` +${e.points.toLocaleString('en-US')}` : ''}` });
-      } else if (e.power === 'multiball' && ball) {
-        this.physics.spawn(ball.x, ball.y, -ball.vx + 1, -Math.max(3, Math.abs(ball.vy)), ball.radius);
-        this.cues.push({ type: 'label', x: ball.x, y: ball.y, text: 'MULTIBALL' });
-      } else if (e.power === 'big-ball') {
-        for (const b of this.physics.balls) b.radius = PHYSICS.ballRadius * 2;
-        this.cues.push({ type: 'label', x: ball?.x ?? 5, y: ball?.y ?? 6, text: 'BIG BALL' });
       } else {
-        this.cues.push({ type: 'label', x: ball?.x ?? 5, y: ball?.y ?? 6, text: e.power.toUpperCase() });
+        if (e.power === 'multiball' && ball) {
+          const copy = this.physics.spawn(ball.x, ball.y, -ball.vx + 1, -Math.max(3, Math.abs(ball.vy)), ball.radius);
+          copy.fireball = ball.fireball; copy.magnet = ball.magnet; copy.gumball = ball.gumball;
+        } else if (e.power === 'big-ball') {
+          for (const b of this.physics.balls) b.radius = PHYSICS.ballRadius * 2;
+        } else if (e.power === 'fireball' || e.power === 'magnet' || e.power === 'gumball') {
+          for (const b of this.physics.balls) b[e.power] = true;
+        }
+        const stamps = { multiball: 'MULTIBALL!', 'big-ball': 'BIG BALL!', guide: 'GUIDE!', shockwave: 'SHOCKWAVE!',
+          fireball: 'FIREBALL!', magnet: 'MAGNET!', gumball: 'STICKY!', 'wide-catcher': 'BIG MOUTH!' };
+        this.cues.push({ type: 'stamp', text: stamps[e.power] });
       }
     }
   }
@@ -71,7 +76,7 @@ export class GameCore {
     this.time += dt;
     updateLevelMotion(this.rules.level, this.time);
     if (this.rules.phase === 'flight') {
-      for (const e of this.physics.step(dt, this.rules.overtime, this.catcher)) {
+      for (const e of this.physics.step(dt, this.rules.overtime, this.catcher, this.catcherWidth)) {
         if (e.type === 'hit') {
           const ball = this.physics.balls.find(b => b.id === e.ballId);
           const before = new Set(this.rules.hitOrder);

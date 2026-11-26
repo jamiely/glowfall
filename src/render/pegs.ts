@@ -23,7 +23,7 @@ void main() {
  * Lit candies turn cream inside a ring of their own colour and scream.
  */
 const fragment = /* glsl */ `
-uniform float uTime, uCalm;
+uniform float uTime, uCalm, uPower;
 varying vec2 vQ;
 varying vec4 vData;
 varying float vLen;
@@ -83,6 +83,21 @@ void main() {
     col = mix(col, light, pattern * aa(d + 0.06));
     col = mix(col, mix(base, vec3(1.0), 0.6), aa(length(q - vec2(-0.38 - vLen * 0.8, -0.42)) - 0.18)); // shine
   }
+  // Static cream/ink sugar topping above the face; no new motion or flashes in calm mode.
+  if (idx > 2.5 && idx < 3.5 && lit < 0.5) {
+    vec2 t = q - vec2(0.0, -0.62);
+    float icon;
+    if (uPower < 0.5) icon = min(length(t - vec2(0.21, 0.0)), length(t + vec2(0.21, 0.0))) - 0.17;
+    else if (uPower < 1.5) icon = max(abs(t.x) - 0.36, abs(t.y) - 0.17 - 0.09 * cos(t.x * 18.0));
+    else if (uPower < 2.5) icon = max(abs(t.x) + t.y - 0.22, -t.y - 0.2);
+    else if (uPower < 3.5) icon = max(abs(length(t) - 0.25) - 0.06, -cos(atan(t.y, t.x) * 6.0));
+    else if (uPower < 4.5) icon = ellipse(t + vec2(0.08 * sin(t.y * 9.0), 0.0), vec2(0.18, 0.32));
+    else if (uPower < 5.5) icon = max(abs(length(t) - 0.25) - 0.09, -t.y - 0.05);
+    else if (uPower < 6.5) icon = length(t) - 0.29;
+    else icon = ellipse(t, vec2(0.38, 0.18));
+    col = mix(col, INK, aa(icon - 0.055));
+    col = mix(col, CREAM, aa(icon));
+  }
   // Hit cue. Wild: a white flash. Calm: no flash; the outline turns gold while the candy swells (stage.ts).
   if (uCalm > 0.5) col = mix(col, vec3(1.0, 0.84, 0.29), step(0.05, flash) * aa(d - outline) * (1.0 - aa(d)));
   else col = mix(col, vec3(1.0), smoothstep(0.55, 0.9, flash) * aa(d));
@@ -136,7 +151,7 @@ export class Pieces {
     geometry.setAttribute('aData', this.data);
     geometry.setAttribute('aLen', this.len);
     this.material = new THREE.ShaderMaterial({ vertexShader: vertex, fragmentShader: fragment, transparent: true, depthWrite: false,
-      uniforms: { uTime: { value: 0 }, uCalm: { value: 0 } } });
+      uniforms: { uTime: { value: 0 }, uCalm: { value: 0 }, uPower: { value: 0 } } });
     this.mesh = new THREE.InstancedMesh(geometry, this.material, capacity);
     this.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     this.mesh.frustumCulled = false;

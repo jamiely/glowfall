@@ -1,4 +1,4 @@
-import type { Color } from '../levels';
+import type { Color, Power } from '../levels';
 
 /**
  * Cosmic Candy Galaxy: every colour and critter in one place, so the look is tuned here, not in the renderers.
@@ -31,6 +31,10 @@ export const THEME = {
 
 export const PEG_INDEX: Record<Color, number> = { blue: 0, orange: 1, purple: 2, green: 3, steel: 4 };
 export const BALL_INDEX = 5;
+/** Static sugar toppings: twins, crown, arrow, rays, flame, horseshoe, bubble, mouth. */
+export const POWER_INDEX: Record<Power, number> = {
+  multiball: 0, 'big-ball': 1, guide: 2, shockwave: 3, fireball: 4, magnet: 5, gumball: 6, 'wide-catcher': 7,
+};
 
 const vec = (hex: number) => `vec3(${[16, 8, 0].map(s => ((hex >> s & 255) / 255).toFixed(3)).join(', ')})`;
 /** GLSL: `vec3 pegHue(float index)`, generated from THEME so shaders and particles agree. */
