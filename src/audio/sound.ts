@@ -1,6 +1,32 @@
 import type { Cue, GameCore } from '../game';
 import { AIM } from '../config';
 
+type Timbre = {
+  wave: OscillatorType; detune: number[]; filter: BiquadFilterType; bands: number[];
+  q: number; vibrato: number; attack: number; volume: number;
+};
+
+/** C major, eighth-note motion at 120 BPM: two four-second phrases, then a chord. */
+const FINALE = {
+  tempo: 120, tonic: 261.63, finalBeats: 3, vibratoHz: 5.4,
+  melody: [
+    [4, 0.5], [4, 0.5], [5, 0.5], [7, 0.5], [7, 0.5], [5, 0.5], [4, 0.5], [2, 0.5],
+    [0, 0.5], [0, 0.5], [2, 0.5], [4, 0.5], [4, 0.75], [2, 0.25], [2, 1],
+    [4, 0.5], [4, 0.5], [5, 0.5], [7, 0.5], [7, 0.5], [5, 0.5], [4, 0.5], [2, 0.5],
+    [0, 0.5], [0, 0.5], [2, 0.5], [4, 0.5], [2, 0.75], [0, 0.25], [0, 1],
+  ] as [number, number][],
+  chords: [[0, 4, 7], [7, 11, 14], [0, 4, 7], [7, 11, 14], [0, 4, 7], [7, 11, 14], [7, 11, 14], [0, 4, 7]],
+  choir: { wave: 'sawtooth', detune: [-9, 0, 9], filter: 'bandpass', bands: [800, 1150], q: 3, vibrato: 14, attack: 0.045, volume: 0.12 } satisfies Timbre,
+  strings: { wave: 'sawtooth', detune: [-7, 7], filter: 'lowpass', bands: [1800], q: 0.6, vibrato: 5, attack: 0.12, volume: 0.022 } satisfies Timbre,
+  brass: { wave: 'square', detune: [0], filter: 'lowpass', bands: [950], q: 0.7, vibrato: 0, attack: 0.055, volume: 0.018 } satisfies Timbre,
+  timpani: { wave: 'sine', detune: [0], filter: 'lowpass', bands: [], q: 0, vibrato: 0, attack: 0.004, volume: 0.14 } satisfies Timbre,
+  drum: { from: 95, to: 42, duration: 0.28 },
+};
+type Celebration = {
+  bus: GainNode; sources: Set<OscillatorNode>; mode: 'swell' | 'theme';
+  at: number; next: number; index: number; beat: number; end: number; volume: number;
+};
+
 /** Synthesized cabinet audio; gesture unlock, envelopes and lookahead adapted from Neon Reef. */
 export class SoundEngine {
   private ctx: AudioContext | null = null;
@@ -19,6 +45,9 @@ export class SoundEngine {
   private phase: GameCore['rules']['phase'] = 'title';
   private caught = false;
   private stampTier = 0;
+  private noise: AudioBuffer | null = null;
+  private finale: Celebration | null = null;
+  private tallyNote = 0;
   muted = localStorage.getItem('glowfall-muted') === '1';
   get unlocked() { return this.ctx !== null; }
 
@@ -37,6 +66,7 @@ export class SoundEngine {
   toggleMute() {
     this.muted = !this.muted;
     localStorage.setItem('glowfall-muted', this.muted ? '1' : '0');
+    if (this.muted) this.stopFinale();
     if (this.master && this.ctx) this.master.gain.setTargetAtTime(this.muted ? 0 : 0.35, this.ctx.currentTime, 0.02);
   }
   private reserveVoice(end: number, music = false) {
@@ -71,7 +101,7 @@ export class SoundEngine {
   }
   /** One capped voice; optional formant and cents vibrato give it a cartoon vowel. */
   private bend(from: number, to: number, duration: number, volume: number, options: {
-    mid?: number; delay?: number; type?: OscillatorType; formant?: [number, number]; vibrato?: number;
+    mid?: number; delay?: number; type?: OscillatorType; formant?: [number, number]; vibrato?: number; attack?: number;
   } = {}) {
     const ctx = this.ctx;
     if (!ctx) return;
@@ -83,7 +113,7 @@ export class SoundEngine {
     if (options.mid) osc.frequency.exponentialRampToValueAtTime(options.mid, at + duration * 0.45);
     osc.frequency.exponentialRampToValueAtTime(to, end);
     gain.gain.setValueAtTime(0.0001, at);
-    gain.gain.exponentialRampToValueAtTime(volume, at + 0.012);
+    gain.gain.exponentialRampToValueAtTime(volume, at + (options.attack ?? 0.012));
     gain.gain.exponentialRampToValueAtTime(0.0001, end);
     let filter: BiquadFilterNode | undefined;
     if (options.formant) {
@@ -103,6 +133,127 @@ export class SoundEngine {
     osc.start(at); osc.stop(end);
     osc.onended = () => { osc.disconnect(); gain.disconnect(); filter?.disconnect(); vibrato?.disconnect(); depth?.disconnect(); };
   }
+  private noiseBurst(duration: number, volume: number, from: number, peak: number, to: number, delay = 0, attack = 0.006) {
+    const ctx = this.ctx;
+    if (!ctx) return;
+    const at = ctx.currentTime + delay, end = at + duration;
+    if (!this.reserveVoice(end)) return;
+    if (!this.noise) {
+      this.noise = ctx.createBuffer(1, Math.ceil(ctx.sampleRate * 0.4), ctx.sampleRate);
+      const data = this.noise.getChannelData(0);
+      for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
+    }
+    const source = ctx.createBufferSource(), filter = ctx.createBiquadFilter(), gain = ctx.createGain();
+    source.buffer = this.noise;
+    filter.type = 'bandpass'; filter.Q.value = 0.8;
+    filter.frequency.setValueAtTime(from, at);
+    filter.frequency.exponentialRampToValueAtTime(peak, at + duration * 0.3);
+    filter.frequency.exponentialRampToValueAtTime(to, end);
+    gain.gain.setValueAtTime(0.0001, at);
+    gain.gain.exponentialRampToValueAtTime(volume, at + attack);
+    gain.gain.exponentialRampToValueAtTime(0.0001, end);
+    source.connect(filter).connect(gain).connect(this.master!);
+    source.start(at); source.stop(end);
+    source.onended = () => { source.disconnect(); filter.disconnect(); gain.disconnect(); };
+  }
+  /** Finale voices use their own bus, never the 20 effect slots. */
+  private ensemble(frequency: number, at: number, duration: number, timbre: Timbre, to?: number) {
+    const ctx = this.ctx, finale = this.finale;
+    if (!ctx || !finale || this.muted) return;
+    const end = at + duration;
+    for (const cents of timbre.detune) {
+      const osc = ctx.createOscillator(), gain = ctx.createGain();
+      osc.type = timbre.wave; osc.detune.value = cents;
+      osc.frequency.setValueAtTime(frequency, at);
+      if (to) osc.frequency.exponentialRampToValueAtTime(to, end);
+      const volume = timbre.volume / timbre.detune.length;
+      gain.gain.setValueAtTime(0.0001, at);
+      gain.gain.exponentialRampToValueAtTime(volume, at + Math.min(duration / 3, timbre.attack));
+      if (!to) gain.gain.setValueAtTime(volume, end - Math.min(0.08, duration / 3));
+      gain.gain.exponentialRampToValueAtTime(0.0001, end);
+      const filters = timbre.bands.map(band => {
+        const filter = ctx.createBiquadFilter();
+        filter.type = timbre.filter; filter.frequency.value = band; filter.Q.value = timbre.q;
+        osc.connect(filter).connect(gain); return filter;
+      });
+      if (!filters.length) osc.connect(gain);
+      gain.connect(finale.bus);
+      let vibrato: OscillatorNode | undefined, depth: GainNode | undefined;
+      if (timbre.vibrato) {
+        vibrato = ctx.createOscillator(); depth = ctx.createGain();
+        vibrato.frequency.value = FINALE.vibratoHz; depth.gain.value = timbre.vibrato;
+        vibrato.connect(depth).connect(osc.detune);
+        finale.sources.add(vibrato); vibrato.start(at); vibrato.stop(end);
+      }
+      finale.sources.add(osc); osc.start(at); osc.stop(end);
+      osc.onended = () => {
+        osc.disconnect(); gain.disconnect(); filters.forEach(f => f.disconnect());
+        vibrato?.disconnect(); depth?.disconnect();
+        finale.sources.delete(osc); if (vibrato) finale.sources.delete(vibrato);
+        if (this.finale !== finale && !finale.sources.size) finale.bus.disconnect();
+      };
+    }
+  }
+  private swell(volume: number) {
+    const ctx = this.ctx;
+    if (!ctx || !this.master || this.muted || this.finale?.mode === 'theme') return;
+    if (!this.finale) {
+      const bus = ctx.createGain(); bus.gain.value = 0.0001; bus.connect(this.master);
+      this.finale = { bus, sources: new Set(), mode: 'swell', at: ctx.currentTime, next: ctx.currentTime + 0.01, index: 0, beat: 0, end: Infinity, volume: 0 };
+      this.music!.gain.setTargetAtTime(0.12, ctx.currentTime, 0.08);
+    }
+    if (this.finale.volume !== volume) {
+      this.finale.volume = volume;
+      this.finale.bus.gain.setTargetAtTime(volume, ctx.currentTime, 0.45);
+    }
+    this.scheduleFinale();
+  }
+  private stopFinale() {
+    const ctx = this.ctx, finale = this.finale;
+    if (!ctx || !finale) return;
+    this.finale = null; // No more lookahead notes, even if the interval runs during the fade.
+    finale.bus.gain.cancelAndHoldAtTime(ctx.currentTime);
+    finale.bus.gain.setTargetAtTime(0, ctx.currentTime, 0.012);
+    for (const source of finale.sources) source.stop(ctx.currentTime + 0.07);
+    if (!finale.sources.size) finale.bus.disconnect();
+    this.music!.gain.setTargetAtTime(0.45, ctx.currentTime, 0.06);
+  }
+  private orchestraChord(chord: number[], at: number, duration: number) {
+    for (const semitone of chord) {
+      const frequency = FINALE.tonic * 2 ** (semitone / 12);
+      this.ensemble(frequency / 2, at, duration, FINALE.strings);
+      this.ensemble(frequency / 4, at, duration, FINALE.brass);
+    }
+  }
+  private scheduleFinale() {
+    const ctx = this.ctx, finale = this.finale;
+    if (!ctx || !finale || this.muted) return;
+    if (ctx.currentTime >= finale.end) { this.stopFinale(); return; }
+    const beatSeconds = 60 / FINALE.tempo;
+    // After a suspended/throttled tab, skip missed events rather than bunching them up.
+    while (finale.next < ctx.currentTime + 0.12) {
+      const at = finale.next;
+      if (finale.mode === 'swell') {
+        if (at >= ctx.currentTime) for (const semitone of [0, 4, 7]) {
+          this.ensemble(FINALE.tonic / 2 * 2 ** (semitone / 12), at, 1.3, FINALE.choir);
+        }
+        finale.next += 1;
+      } else {
+        const note = FINALE.melody[finale.index];
+        if (finale.index > FINALE.melody.length) break;
+        const finalChord = !note;
+        const duration = (finalChord ? FINALE.finalBeats : note[1]) * beatSeconds;
+        if (at >= ctx.currentTime) {
+          this.ensemble(FINALE.tonic * 2 ** ((note?.[0] ?? 0) / 12), at, duration, FINALE.choir);
+          if (finale.beat % 2 === 0) this.orchestraChord(finalChord ? [0, 4, 7] : FINALE.chords[(finale.beat / 2) % FINALE.chords.length]!, at, finalChord ? duration : 2 * beatSeconds);
+          if (finale.beat % 4 === 0) this.ensemble(FINALE.drum.from, at, FINALE.drum.duration, FINALE.timpani, FINALE.drum.to);
+        }
+        finale.beat += finalChord ? FINALE.finalBeats : note[1];
+        finale.index++;
+        finale.next = finale.at + finale.beat * beatSeconds;
+      }
+    }
+  }
   private crowd(duration: number, from: number, to: number) {
     for (const detune of [0.97, 1, 1.04]) this.bend(155 * detune, 210 * detune, duration, 0.025, {
       type: 'sawtooth', formant: [from, to], vibrato: 18,
@@ -115,10 +266,14 @@ export class SoundEngine {
     });
   }
   fire() {
-    this.note = 0; this.caught = false; this.stampTier = 0;
+    this.stopFinale();
+    this.note = 0; this.caught = false; this.stampTier = 0; this.tallyNote = 0;
     // Remember even a flight that starts and ends between two render frames.
     this.phase = 'flight';
-    this.tone(160, 0.12, 0.24); this.tone(320, 0.08, 0.12, 0.03);
+    this.bend(120, 50, 0.22, 0.26, { attack: 0.004 });
+    this.noiseBurst(0.07, 0.15, 900, 1800, 650);
+    this.tone(2400, 0.012, 0.055);
+    this.noiseBurst(0.32, 0.12, 350, 3200, 180, 0.025, 0.075);
   }
   hit() {
     const scale = [0, 2, 4, 7, 9];
@@ -128,8 +283,24 @@ export class SoundEngine {
     this.bend(240, 180, 0.16, 0.065, { mid: 95 });
   }
   pop() { this.tone(1100, 0.035, 0.035); }
-  clear() { [0, 4, 7, 12].forEach((n, i) => this.tone(440 * 2 ** (n / 12), 0.5, 0.15, i * 0.11, true)); }
-  tally() { this.tone(1700, 0.025, 0.025); }
+  clear() {
+    const ctx = this.ctx;
+    if (!ctx || this.muted) return;
+    this.swell(0.6);
+    const finale = this.finale!;
+    finale.mode = 'theme'; finale.at = ctx.currentTime + 0.02;
+    finale.next = finale.at; finale.index = 0; finale.beat = 0;
+    finale.end = finale.at + (FINALE.melody.reduce((beats, note) => beats + note[1], 0) + FINALE.finalBeats) * 60 / FINALE.tempo;
+    finale.bus.gain.setTargetAtTime(0.8, ctx.currentTime, 0.08);
+    this.music!.gain.setTargetAtTime(0, ctx.currentTime, 0.025);
+    this.tallyNote = 0;
+    this.scheduleFinale();
+  }
+  tally() {
+    if (this.phase !== 'clearing' && this.phase !== 'level-clear') { this.tone(1700, 0.025, 0.025); return; }
+    const pitch = 1300 * 2 ** (Math.min(12, this.tallyNote++) / 12);
+    [1, 1.12, 1.26].forEach((ratio, i) => this.tone(pitch * ratio, 0.018, 0.055, i * 0.012));
+  }
   freeBall() { [0, 7, 12, 16].forEach((n, i) => this.tone(523 * 2 ** (n / 12), 0.22, 0.1, i * 0.08, true)); }
   private stinger(green: boolean) {
     (green ? [0, 7, 14] : [0, 3, 10]).forEach((n, i) => this.tone(523 * 2 ** (n / 12), 0.4, 0.09, i * 0.035, true));
@@ -149,7 +320,8 @@ export class SoundEngine {
       this.crowd(0.45, 800, 1800);
     } else if (cue.type === 'free-ball') this.freeBall();
     else if (cue.type === 'overtime') {
-      // Inharmonic, slowly decaying gong beneath the original finale.
+      this.swell(0.4);
+      // Inharmonic, slowly decaying gong beneath the choir swell.
       [1, 1.47, 2.09, 2.63].forEach((ratio, i) => this.tone(90 * ratio, 2.4 - i * 0.3, 0.1 / (i + 1)));
       this.crowd(1, 350, 950);
       [0, 4, 7, 12, 19, 24].forEach((n, i) => this.tone(262 * 2 ** (n / 12), 0.65, 0.13, i * 0.1, true));
@@ -164,6 +336,11 @@ export class SoundEngine {
     this.active = active; this.tier = core.rules.multiplier;
     this.overtime = core.rules.overtime; this.roll = core.lastApproach;
     const phase = core.rules.phase;
+    if (!active || (this.finale?.mode === 'theme' && phase !== 'level-clear') ||
+      (this.finale?.mode === 'swell' && ((!this.roll && !this.overtime) || !['flight', 'clearing'].includes(phase)))) this.stopFinale();
+    if (active && ['flight', 'clearing'].includes(phase) && (this.roll || this.overtime)) {
+      this.swell(this.overtime ? (phase === 'clearing' ? 0.6 : 0.4) : 0.1);
+    }
     if (phase === 'flight' || this.phase === 'flight') {
       const tier = Math.min(4, Math.floor(core.rules.hitOrder.length / 5));
       while (this.stampTier < tier) {
@@ -181,11 +358,12 @@ export class SoundEngine {
   private schedule() {
     const ctx = this.ctx;
     if (!ctx || ctx.state !== 'running') return;
+    this.scheduleFinale();
     if (this.nextBeat < ctx.currentTime) this.nextBeat = ctx.currentTime + 0.025;
     while (this.nextBeat < ctx.currentTime + 0.12) {
       const delay = this.nextBeat - ctx.currentTime;
       const duration = this.overtime ? 0.17 : 0.32;
-      if (this.active && !document.hidden) {
+      if (this.active && !document.hidden && this.finale?.mode !== 'theme') {
         const roots = [130.81, 110, 87.31, 98];
         const root = roots[Math.floor(this.beat / 8) % 4]!;
         if (this.beat % 8 === 0) [1, 2 ** (4 / 12), 1.5].forEach(r => this.tone(root * r, duration * 7, 0.035, delay, false, true));
