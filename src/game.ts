@@ -97,7 +97,8 @@ export class GameCore {
           this.effects(this.rules.hit(e.pegId), ball);
           if (ball?.type === 'splitter') {
             ball.type = 'comet';
-            ball.radius *= 0.7;
+            // Shards are small, unless a big-ball power on this same hit made the ball big: that size stays.
+            if (ball.radius < PHYSICS.ballRadius * 2) ball.radius *= 0.7;
             for (const angle of [-0.45, 0.45]) {
               const copy = this.physics.spawn(ball.x, ball.y,
                 ball.vx * Math.cos(angle) - ball.vy * Math.sin(angle),

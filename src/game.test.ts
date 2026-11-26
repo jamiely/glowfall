@@ -208,6 +208,12 @@ it('splitter becomes three small plain comets only on its first hit', () => {
   for (let i = 0; i < 120; i++) g.step();
   expect(g.physics.balls.length).toBeLessThanOrEqual(3);
 });
+it('a splitter that hits a big-ball green keeps the big size in all three shards', () => {
+  const g = candy('splitter');
+  g.rules.level.power = 'big-ball'; g.rules.level.pegs[0]!.color = 'green';
+  firstHit(g);
+  expect(g.physics.balls.map(b => b.radius)).toEqual([0, 0, 0].map(() => PHYSICS.ballRadius * 2));
+});
 it('queue replays by seed and level one is always comet', () => {
   const sequence = (seed: number, level: number) => {
     const g = new GameCore(seed); g.press(); g.rules.levelIndex = level;
