@@ -29,6 +29,7 @@ describe('pure game rules', () => {
   });
   it('ends a run at zero balls with oranges remaining', () => {
     const g = game();
+    g.hit(g.level.pegs.find(p => p.color === 'blue')!.id);
     g.balls = 0;
     settle(g);
     expect(g.phase).toBe('game-over');
@@ -37,7 +38,8 @@ describe('pure game rules', () => {
   it('awards one free ball at 25k, not below and not repeatedly', () => {
     for (const points of [24_999, 25_000, 100_000]) {
       const g = game();
-      g.shotBonus = points;
+      g.hit(g.level.pegs.find(p => p.color === 'blue')!.id);
+      g.shotBase = 0; g.shotBonus = points;
       const balls = g.balls;
       g.endShot();
       g.endShot();
@@ -81,6 +83,22 @@ describe('pure game rules', () => {
     expect([g.phase, g.level.id, g.score, g.balls, g.multiplier]).toEqual(['aim', 1, 0, 5, 1]);
     expect(g.level.pegs.filter(p => p.removed || p.lit)).toEqual([]);
     expect(g.orangesLeft).toBe(g.orangeTotal);
+  });
+  it('refunds a shot that touches nothing, once, but not after a catch, a touch or in Overtime', () => {
+    const bare = game(), balls = bare.balls;
+    expect(bare.endShot()).toContainEqual({ type: 'bonus', text: 'FREE BALL!', points: 0 });
+    bare.endShot();
+    expect(bare.balls).toBe(balls + 1);
+    const caught = game();
+    caught.catchBall();
+    expect(caught.endShot().map(e => e.type === 'bonus' && e.text)).not.toContain('FREE BALL!');
+    const steel = game();
+    steel.level.pegs[0]!.color = 'steel';
+    steel.hit(0);
+    expect(steel.endShot().map(e => e.type === 'bonus' && e.text)).not.toContain('FREE BALL!');
+    const overtime = game();
+    overtime.overtime = true;
+    expect(overtime.endShot().map(e => e.type === 'bonus' && e.text)).not.toContain('FREE BALL!');
   });
   it('green emits multiball and big-ball powers only once', () => {
     const g = game();

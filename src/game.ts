@@ -6,6 +6,8 @@ import { updateLevelMotion, type Peg } from './levels';
 export type Cue =
   | { type: 'hit' | 'pop'; peg: Peg; points: number }
   | { type: 'label'; x: number; y: number; text: string }
+  /** A big shout across the field (power names, FREE BALL!). */
+  | { type: 'stamp'; text: string }
   | { type: 'fire' | 'clear' | 'steel' | 'overtime' | 'catch' | 'free-ball' };
 
 /** Platform-independent coordinator, shared by the browser and headless soak test. */
@@ -51,6 +53,7 @@ export class GameCore {
       if (e.type === 'bonus') {
         if (e.text.includes('CATCH')) this.cues.push({ type: 'catch' });
         if (e.text.includes('FREE BALL')) this.cues.push({ type: 'free-ball' });
+        if (e.text === 'FREE BALL!') { this.cues.push({ type: 'stamp', text: e.text }); continue; }
         this.cues.push({ type: 'label', x: ball?.x ?? 5, y: ball?.y ?? 6,
           text: `${e.text}${e.points ? ` +${e.points.toLocaleString('en-US')}` : ''}` });
       } else if (e.power === 'multiball' && ball) {

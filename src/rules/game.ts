@@ -27,6 +27,9 @@ export class GameRules {
   private clearIndex = 0;
   private lastHitY = 0;
   private longShotPaid = false;
+  /** This shot touched any peg, brick or steel, or was caught: no bare-shot refund. */
+  private touched = false;
+  private caught = false;
   private rng: Rng;
 
   constructor(private seed: number) {
@@ -75,6 +78,8 @@ export class GameRules {
     this.hitOrder = [];
     this.lastHitY = 0;
     this.longShotPaid = false;
+    this.touched = false;
+    this.caught = false;
   }
   fire(): boolean {
     if (this.phase !== 'aim' || this.balls <= 0) return false;
@@ -88,6 +93,7 @@ export class GameRules {
   hit(pegId: number): Effect[] {
     if (this.phase !== 'flight') return [];
     const peg = this.level.pegs.find(p => p.id === pegId);
+    if (peg) this.touched = true;
     if (!peg || peg.lit || peg.removed || peg.color === 'steel') return [];
     peg.lit = true;
     this.hitOrder.push(peg.id);
@@ -120,6 +126,7 @@ export class GameRules {
   catchBall(): Effect[] {
     if (this.phase !== 'flight' || this.overtime) return [];
     this.balls++;
+    this.caught = true;
     this.shotBonus += RULES.catcherBonus;
     return [{ type: 'bonus', text: 'CATCH · FREE BALL', points: RULES.catcherBonus }];
   }
@@ -134,6 +141,11 @@ export class GameRules {
   endShot(): Effect[] {
     if (this.phase !== 'flight') return [];
     const effects: Effect[] = [];
+    // A shot that touches nothing gets its ball back (never in Overtime, never on top of a catch).
+    if (!this.touched && !this.caught && !this.overtime) {
+      this.balls++;
+      effects.push({ type: 'bonus', text: 'FREE BALL!', points: 0 });
+    }
     if (this.hitOrder.length >= 8) {
       const points = (this.hitOrder.length - 7) * RULES.streakBonus;
       this.shotBonus += points;

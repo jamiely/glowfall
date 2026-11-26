@@ -1,21 +1,22 @@
 import { describe, expect, it } from 'vitest';
-import { InitialsEntry, Credits, ContinueOffer, addHighScore, highScores, qualifies } from './arcade';
+import { InitialsEntry, Credits, ContinueOffer, addHighScore, hiScore, highScores, qualifies } from './arcade';
 
 describe('one-button initials', () => {
   it('taps to advance and holds to lock while still down, once per release', () => {
     const entry = new InitialsEntry(0);
-    entry.down(0); entry.up(0.2); expect(entry.text).toBe('BAA');
-    entry.down(1); entry.tick(1.61); expect(entry.index).toBe(1);
+    entry.down(0); entry.up(0.3); expect(entry.text).toBe('BAA');
+    entry.down(1); entry.tick(1.34); expect(entry.index).toBe(0);
+    entry.tick(1.35); expect(entry.index).toBe(1);
     entry.tick(2); expect(entry.index).toBe(1);
     entry.up(2); expect(entry.text).toBe('BAA');
     entry.down(3); entry.up(3.2); expect(entry.text).toBe('BBA');
   });
   it.each([true, false])('ignores duplicate keydowns repeat=%s without resetting a hold', repeat => {
     const entry = new InitialsEntry(0);
-    entry.down(1); entry.down(1.3, repeat); entry.down(1.5, repeat);
-    expect(entry.progress(1.5)).toBeCloseTo(5 / 6);
+    entry.down(1); entry.down(1.1, repeat); entry.down(1.2, repeat);
+    expect(entry.progress(1.2)).toBeCloseTo(0.2 / 0.35);
     expect(entry.text).toBe('AAA');
-    entry.tick(1.61); expect(entry.index).toBe(1);
+    entry.tick(1.36); expect(entry.index).toBe(1);
     entry.down(1.8, repeat); entry.up(2); expect(entry.index).toBe(1);
     expect(entry.text).toBe('AAA');
   });
@@ -24,6 +25,12 @@ describe('one-button initials', () => {
     entry.step(-1, 2); entry.tick(11.9); expect(entry.done).toBe(false);
     entry.tick(12); expect(entry.done).toBe(true); expect(entry.text).toBe('ZAA');
   });
+});
+
+it('HI SCORE shows the saved best, or the live score once it is higher', () => {
+  expect(hiScore([], 1234)).toBe(1234);
+  expect(hiScore([{ initials: 'AAA', score: 5000 }], 1234)).toBe(5000);
+  expect(hiScore([{ initials: 'AAA', score: 5000 }], 9000)).toBe(9000);
 });
 
 describe('credits and continue', () => {

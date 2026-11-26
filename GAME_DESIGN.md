@@ -61,6 +61,7 @@ Each power has one clear effect and needs no extra input.
   - eight or more pegs in one shot: +1,000 per peg over seven;
   - catcher catch: free ball plus 1,000.
 - **Free ball** after a shot that scores 25,000 or more, at most once per shot.
+- **FREE BALL!** refund: a shot that touches nothing (no peg, brick or steel) gets its ball back, unless it was caught or in Overtime.
 - **Last orange:** time slows to 20% and the camera zooms in until the ball hits it. Then **Overtime** starts: five buckets open at the bottom, worth 10k, 25k, 100k, 25k and 10k, and the ball falls into one.
 - **Level clear:** each unused ball pays 10,000.
 
@@ -74,7 +75,7 @@ Each power has one clear effect and needs no extra input.
   - Act 4: mixes of all of these, with the shortest guide, a faster swing and a faster catcher.
 - Orange pegs are chosen at random from each level's marked spots, with a seed, so replays vary.
 - After level 12 the order repeats from level 4, with a faster swing and catcher. The run ends when the player runs out of balls.
-- **High scores:** the top 10 are kept in localStorage. A new entry takes three initials, entered with one button: each letter cycles A–Z; tap to advance, hold 0.6 s to lock the letter. The hold is timed from the first keydown to keyup, and auto-repeated keydowns are ignored, so it still works when a joystick is mapped to keypresses (JoyToKey). Arrow keys also step letters, if mapped. After 10 s idle the remaining letters lock as they are (default "AAA").
+- **High scores:** the top 10 are kept in localStorage. A new entry takes three initials, entered with one button: each letter cycles A–Z; tap to advance, hold 0.35 s to lock the letter. The hold is timed from the first keydown to keyup, and auto-repeated keydowns are ignored, so it still works when a joystick is mapped to keypresses (JoyToKey). Arrow keys also step letters, if mapped. After 10 s idle the remaining letters lock as they are (default "AAA").
 - Levels are JSON (peg list, shapes, motion), so they can be added without code changes. A debug editor, if wanted, comes later.
 
 ## Portrait layout (1050×1680)

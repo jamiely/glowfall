@@ -142,8 +142,11 @@ export class Stage {
     } else if (cue.type === 'catch') {
       this.caught = true; this.gulp = 1; this.catcherMood = { face: 'gulp', until: this.now + 0.6 };
       this.shake(0.35); this.zoomTo(core?.catcher ?? 5, PHYSICS.catcherY - 0.6, 0.16);
+    } else if (cue.type === 'stamp') {
+      this.shouts.shout(cue.text, ballY, this.now);
     } else if (cue.type === 'free-ball') {
-      this.shake(0.3);
+      // A free ball is never a drain: the launcher does not cry.
+      this.caught = true; this.shake(0.3);
       this.particles.burst({ at: { x: core?.catcher ?? 5, y: -10.8, z: 0.6 }, count: 30, color: 0xa5e496, speed: 5, shape: 'chip', spin: true, size: 0.14, life: 0.9 });
     } else if (cue.type === 'fire') this.launch(core);
     else if (cue.type === 'steel') this.shake(0.06);

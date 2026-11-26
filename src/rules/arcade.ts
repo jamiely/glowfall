@@ -9,6 +9,9 @@ export class ButtonLatch {
   up() { this.held = false; }
 }
 
+/** Hold this long to lock a letter: short, so locking feels instant but a tap never locks by accident. */
+export const LOCK_SECONDS = 0.35;
+
 export class InitialsEntry {
   letters = [0, 0, 0];
   index = 0;
@@ -34,10 +37,10 @@ export class InitialsEntry {
     this.letters[this.index] = (this.letters[this.index]! + direction + 26) % 26;
     this.idle = now;
   }
-  progress(now: number) { return this.button.held && !this.locked ? Math.min(1, (now - this.started) / 0.6) : 0; }
+  progress(now: number) { return this.button.held && !this.locked ? Math.min(1, (now - this.started) / LOCK_SECONDS) : 0; }
   tick(now: number) {
     if (this.done) return;
-    if (this.button.held && !this.locked && now - this.started >= 0.6) {
+    if (this.button.held && !this.locked && now - this.started >= LOCK_SECONDS) {
       this.index++; this.locked = true; this.idle = now;
     }
     if (now - this.idle >= 10) this.index = 3;
@@ -54,6 +57,8 @@ export function highScores(value: unknown): HighScore[] {
 export function qualifies(table: HighScore[], score: number) {
   return score > 0 && (table.length < 10 || score > table[table.length - 1]!.score);
 }
+/** HI SCORE during a run: the saved best, or the live score once it beats it (a first run shows its own score). */
+export function hiScore(table: HighScore[], current: number) { return Math.max(table[0]?.score ?? 0, current); }
 export function addHighScore(table: HighScore[], entry: HighScore) { return highScores([...table, entry]); }
 
 export class Credits {

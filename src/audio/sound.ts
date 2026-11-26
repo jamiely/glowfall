@@ -318,7 +318,7 @@ export class SoundEngine {
       this.bend(330, 580, 0.18, 0.07, { formant: [500, 1000] });
       this.bend(440, 880, 0.28, 0.07, { delay: 0.19, formant: [650, 1500] });
       this.crowd(0.45, 800, 1800);
-    } else if (cue.type === 'free-ball') this.freeBall();
+    } else if (cue.type === 'free-ball') { this.caught = true; this.freeBall(); }
     else if (cue.type === 'overtime') {
       this.swell(0.4);
       // Inharmonic, slowly decaying gong beneath the choir swell.
