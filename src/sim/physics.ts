@@ -93,8 +93,12 @@ export class Physics {
             continue;
           }
           if (ball.gumTime > 0) continue;
-          const nx = distance > 1e-8 ? dx / distance : 0;
-          const ny = distance > 1e-8 ? dy / distance : -1;
+          let nx = distance > 1e-8 ? dx / distance : 0;
+          let ny = distance > 1e-8 ? dy / distance : -1;
+          // A dead-centre landing would bounce straight up and down a peg column for ages: tip it off a little.
+          if (Math.abs(nx) < 0.05 && Math.abs(ny) > 0.99) {
+            nx = ball.id % 2 ? 0.05 : -0.05; ny = Math.sign(ny) * Math.sqrt(1 - nx * nx);
+          }
           ball.x += nx * (radius - distance + 0.00001);
           ball.y += ny * (radius - distance + 0.00001);
           const relativeNormal = (ball.vx - (p.vx ?? 0)) * nx + (ball.vy - (p.vy ?? 0)) * ny;

@@ -179,7 +179,7 @@ export class GameRules {
       if (this.orangesLeft === 0) {
         const pay = this.balls * RULES.unusedBallPay;
         this.score += pay;
-        this.notice = `UNUSED BALLS +${pay.toLocaleString('en-US')} · +3 BALLS`;
+        this.notice = `UNUSED BALLS +${pay.toLocaleString('en-US')} · +${RULES.levelBalls} BALLS`;
         this.balls += RULES.levelBalls;
         this.phase = 'level-clear';
       } else if (this.balls === 0) {

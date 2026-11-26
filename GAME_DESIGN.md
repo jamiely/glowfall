@@ -72,7 +72,7 @@ Each power has one clear effect and needs no extra input.
 
 ## Levels and progression
 
-- **One credit = one run.** A run starts with 10 balls, which carry over from level to level. Clearing a level adds 3 balls, and catcher catches and free balls add more.
+- **One credit = one run.** A run starts with 10 balls, which carry over from level to level. Clearing a level adds 4 balls, and catcher catches and free balls add more.
 - **Twelve hand-made levels**, in four acts of three. Each act adds one idea:
   - Act 1: still rows and rings, with the full guide.
   - Act 2: bricks and steel bumpers, with a shorter guide.

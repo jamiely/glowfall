@@ -22,10 +22,10 @@ describe('pure game rules', () => {
     g.tick(10);
     expect(g.phase).toBe('level-clear');
     expect(g.score - score).toBe(balls * RULES.unusedBallPay);
-    expect(g.balls).toBe(balls + 3);
+    expect(g.balls).toBe(balls + RULES.levelBalls);
     g.nextLevel();
     expect(g.level.id).toBe(2);
-    expect(g.balls).toBe(balls + 3);
+    expect(g.balls).toBe(balls + RULES.levelBalls);
   });
   it('ends a run at zero balls with oranges remaining', () => {
     const g = game();

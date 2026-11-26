@@ -23,7 +23,7 @@ export const PHYSICS = {
 };
 export const RULES = {
   startBalls: 10,
-  levelBalls: 3,
+  levelBalls: 4,
   unusedBallPay: 10_000,
   freeBallScore: 25_000,
   orangeCount: 25,
