@@ -74,7 +74,7 @@ Each power has one clear effect and needs no extra input.
   - Act 4: mixes of all of these, with the shortest guide, a faster swing and a faster catcher.
 - Orange pegs are chosen at random from each level's marked spots, with a seed, so replays vary.
 - After level 12 the order repeats from level 4, with a faster swing and catcher. The run ends when the player runs out of balls.
-- **High scores:** the top 10 are kept in localStorage. A new entry takes three initials, entered with one button: each letter cycles A–Z; tap to advance, hold 0.6 s to lock the letter. If the player stays idle, the game fills in "AAA".
+- **High scores:** the top 10 are kept in localStorage. A new entry takes three initials, entered with one button: each letter cycles A–Z; tap to advance, hold 0.6 s to lock the letter. The hold is timed from the first keydown to keyup, and auto-repeated keydowns are ignored, so it still works when a joystick is mapped to keypresses (JoyToKey). Arrow keys also step letters, if mapped. After 10 s idle the remaining letters lock as they are (default "AAA").
 - Levels are JSON (peg list, shapes, motion), so they can be added without code changes. A debug editor, if wanted, comes later.
 
 ## Portrait layout (1050×1680)
@@ -136,7 +136,7 @@ All sound is synthesized with Web Audio, like Neon Reef's `SoundEngine`, so ther
   - "HOW TO PLAY" (*press when the arrow points where you want*).
   
   The prompt reads **INSERT CREDIT** when credits are 0, otherwise **PRESS ● TO START**. Any input leaves attract mode.
-- **Credits:** each press of C adds 1 credit; holding it adds only one. Starting a run costs 1 credit.
-- A `?freeplay=1` / `--freeplay` switch skips credits, for home use and testing. The default is a cabinet decision (see the assessment).
-- **Continue:** when a run ends, a 10 s countdown appears. A credit and a press give 5 more balls on the same level and keep the score.
+- **Free play is the default:** the prompt reads **PRESS ● TO START**, and C does nothing beyond its JoyToKey hold-to-exit.
+- **Credit mode** (`?credits=1` in the browser, `--credits` in Electron): each press of C adds 1 credit, holding it adds only one, and starting a run costs 1 credit.
+- **Continue:** when a run ends, a 10 s countdown appears. A press (plus a credit in credit mode) gives 5 more balls on the same level. In credit mode the score carries over; in free play the finished score goes to the high-score table first, and the continued run restarts its score at 0, so the table stays fair.
 - Credits and high scores persist across restarts (localStorage).
