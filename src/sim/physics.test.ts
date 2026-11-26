@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { PHYSICS } from '../config';
-import type { Peg } from '../levels';
+import { AIM, PHYSICS } from '../config';
+import { GameCore } from '../game';
+import { LEVEL_COUNT, loadLevel, type Peg } from '../levels';
+import { Rng } from '../rng';
 import { Physics } from './physics';
 
 const peg = (id: number, x: number, y: number, extra: Partial<Peg> = {}): Peg => ({
@@ -30,6 +32,22 @@ describe('custom fixed-step physics', () => {
     const removed: number[] = [];
     for (let i = 0; i < 2 / PHYSICS.dt; i++) for (const e of sim.step()) if (e.type === 'stuck-clear') removed.push(...e.pegIds);
     expect(removed).toEqual(expect.arrayContaining([1, 2]));
+  });
+  it('frees a ball trapped by a moving ring (level 9, seed 5) instead of flying forever', () => {
+    const core = new GameCore(5);
+    core.press();
+    core.rules.levelIndex = 8;
+    core.rules.level = loadLevel(8, new Rng(5));
+    core.physics = new Physics(core.rules.level.pegs);
+    for (let i = 0; i < 240; i++) core.step();
+    core.press();
+    let steps = 0;
+    while (core.rules.phase === 'flight' && steps < 30 / PHYSICS.dt) { core.step(); core.drainCues(); steps++; }
+    expect(core.rules.phase).not.toBe('flight');
+  });
+  it('defines an aim guide length for every act', () => {
+    const acts = new Set(Array.from({ length: LEVEL_COUNT }, (_, i) => loadLevel(i, new Rng(1)).act));
+    for (const act of acts) expect(AIM.guideLengths[act - 1]).toBeGreaterThan(0);
   });
   it('collides with capsules and responds to kinematic surface velocity', () => {
     const sim = new Physics([peg(1, 3, 5, { x2: 7, y2: 5, vy: -2 })]);

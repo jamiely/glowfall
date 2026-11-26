@@ -10,7 +10,8 @@ export const PHYSICS = {
   restitution: 0.76,
   steelRestitution: 0.94,
   wallRestitution: 0.8,
-  restSpeed: 0.7,
+  /** A ball that gets no deeper than this for earlyPopSeconds/dropSeconds counts as stuck. */
+  stallProgress: 0.25,
   earlyPopSeconds: 1.5,
   dropSeconds: 3,
   catcherY: 12.55,
@@ -33,7 +34,7 @@ export const RULES = {
   bucketPays: [10_000, 25_000, 100_000, 25_000, 10_000],
   shockwaveRadius: 1.4,
 };
-export const AIM = { maxAngle: 80 * Math.PI / 180, sweepSeconds: 2.4, guideLengths: [6, 3.8] };
+export const AIM = { maxAngle: 80 * Math.PI / 180, sweepSeconds: 2.4, guideLengths: [6, 3.8, 3, 2.4] };
 export const VIEW = { bloomStrength: 0.8, bloomRadius: 0.45, bloomThreshold: 0.7, slowMotion: 0.2 };
 
 export function launcherAngle(time: number): number {

@@ -3,7 +3,8 @@ import { closestPoint, type Peg } from '../levels';
 
 export interface Ball {
   id: number; x: number; y: number; vx: number; vy: number; radius: number;
-  restTime: number; dropping: boolean; earlyPopped: boolean;
+  /** Seconds since the ball last got `PHYSICS.stallProgress` deeper; contact and motion never reset it. */
+  stallTime: number; deepest: number; dropping: boolean;
   contacts: Set<number>;
 }
 export type SimEvent =
@@ -20,8 +21,8 @@ export class Physics {
   constructor(public pegs: Peg[]) {}
 
   spawn(x: number, y: number, vx: number, vy: number, radius = PHYSICS.ballRadius): Ball {
-    const ball: Ball = { id: this.nextId++, x, y, vx, vy, radius, restTime: 0,
-      dropping: false, earlyPopped: false, contacts: new Set() };
+    const ball: Ball = { id: this.nextId++, x, y, vx, vy, radius, stallTime: 0, deepest: y,
+      dropping: false, contacts: new Set() };
     this.balls.push(ball);
     return ball;
   }
@@ -84,15 +85,15 @@ export class Physics {
           break;
         }
       }
-      if (Math.hypot(ball.vx, ball.vy) < PHYSICS.restSpeed && touched.size) ball.restTime += dt;
-      else ball.restTime = 0;
-      if (ball.restTime + 1e-8 >= PHYSICS.earlyPopSeconds && !ball.earlyPopped) {
-        const pegIds = this.pegs.filter(p => touched.has(p.id) && p.lit).map(p => p.id);
+      // Stuck = not getting deeper, whether resting in a cradle or riding a moving ring.
+      if (ball.y > ball.deepest + PHYSICS.stallProgress) { ball.deepest = ball.y; ball.stallTime = 0; }
+      else ball.stallTime += dt;
+      if (ball.stallTime + 1e-8 >= PHYSICS.earlyPopSeconds) {
+        const pegIds = this.pegs.filter(p => touched.has(p.id) && p.lit && !this.disabled.has(p.id)).map(p => p.id);
         pegIds.forEach(id => this.disabled.add(id));
         if (pegIds.length) events.push({ type: 'stuck-clear', pegIds });
-        ball.earlyPopped = true;
       }
-      if (ball.restTime + 1e-8 >= PHYSICS.dropSeconds) {
+      if (ball.stallTime + 1e-8 >= PHYSICS.dropSeconds) {
         ball.dropping = true;
         ball.vx = 0;
         ball.vy = 3;
