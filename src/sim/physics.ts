@@ -1,7 +1,9 @@
 import { catcherX, FIELD, PHYSICS } from '../config';
+import type { BallType } from '../balls';
 import { closestPoint, type Peg } from '../levels';
 
 export interface Ball {
+  type: BallType;
   id: number; x: number; y: number; vx: number; vy: number; radius: number;
   /** Seconds the ball has stayed within `stallRadius` of `anchor` without lighting a peg: resting in a cradle. */
   stallTime: number; anchorX: number; anchorY: number;
@@ -25,7 +27,7 @@ export class Physics {
   constructor(public pegs: Peg[]) {}
 
   spawn(x: number, y: number, vx: number, vy: number, radius = PHYSICS.ballRadius): Ball {
-    const ball: Ball = { id: this.nextId++, x, y, vx, vy, radius, stallTime: 0, anchorX: x, anchorY: y,
+    const ball: Ball = { type: 'comet', id: this.nextId++, x, y, vx, vy, radius, stallTime: 0, anchorX: x, anchorY: y,
       idleTime: 0, box: { minX: x, maxX: x, minY: y, maxY: y }, dropping: false, contacts: new Set(),
       fireball: false, magnet: false, gumball: false, gumTime: 0, gumVX: 0, gumVY: 0, gumHits: new Set() };
     this.balls.push(ball);
@@ -74,9 +76,10 @@ export class Physics {
         if (speed > PHYSICS.maxSpeed) { ball.vx *= PHYSICS.maxSpeed / speed; ball.vy *= PHYSICS.maxSpeed / speed; }
         ball.x += ball.vx * h;
         ball.y += ball.vy * h;
-        if (ball.x < ball.radius) { ball.x = ball.radius; ball.vx = Math.abs(ball.vx) * PHYSICS.wallRestitution; }
-        if (ball.x > FIELD.width - ball.radius) { ball.x = FIELD.width - ball.radius; ball.vx = -Math.abs(ball.vx) * PHYSICS.wallRestitution; }
-        if (ball.y < ball.radius) { ball.y = ball.radius; ball.vy = Math.abs(ball.vy) * PHYSICS.wallRestitution; }
+        const wallBounce = ball.type === 'bouncy' ? 0.95 : PHYSICS.wallRestitution;
+        if (ball.x < ball.radius) { ball.x = ball.radius; ball.vx = Math.abs(ball.vx) * wallBounce; }
+        if (ball.x > FIELD.width - ball.radius) { ball.x = FIELD.width - ball.radius; ball.vx = -Math.abs(ball.vx) * wallBounce; }
+        if (ball.y < ball.radius) { ball.y = ball.radius; ball.vy = Math.abs(ball.vy) * wallBounce; }
         const contacts = new Set<number>();
         if (!ball.dropping) for (let iteration = 0; iteration < 3; iteration++) for (const p of this.pegs) {
           if (p.removed || this.disabled.has(p.id)) continue;
@@ -84,10 +87,20 @@ export class Physics {
           const dx = ball.x - c.x, dy = ball.y - c.y;
           const distance = Math.hypot(dx, dy), radius = ball.radius + p.radius;
           if (distance > radius + 0.00001) continue;
-          if (ball.fireball && p.color !== 'steel') {
+          if ((ball.fireball || ball.type === 'jawbreaker') && p.color !== 'steel') {
             contacts.add(p.id); touched.add(p.id);
             if (!ball.contacts.has(p.id) && !events.some(e => e.type === 'hit' && e.pegId === p.id && e.ballId === ball.id)) {
               events.push({ type: 'hit', pegId: p.id, ballId: ball.id, x: ball.x, y: ball.y });
+              if (ball.type === 'jawbreaker' && !ball.fireball) {
+                const nx = dx / (distance || 1), ny = dy / (distance || 1);
+                const normal = ball.vx * nx + ball.vy * ny;
+                // Heavy candy plows rather than reversing: retain 85% of normal momentum.
+                if (normal < 0) { ball.vx -= normal * nx * 0.15; ball.vy -= normal * ny * 0.15; }
+                if (ball.gumball && !ball.gumHits.has(p.id)) {
+                  ball.gumHits.add(p.id); ball.gumTime = 0.25;
+                  ball.gumVX = ball.vx; ball.gumVY = ball.vy; ball.vx = 0; ball.vy = 0;
+                }
+              }
               if (!p.lit) litNew = true;
             }
             continue;
@@ -103,12 +116,12 @@ export class Physics {
           ball.y += ny * (radius - distance + 0.00001);
           const relativeNormal = (ball.vx - (p.vx ?? 0)) * nx + (ball.vy - (p.vy ?? 0)) * ny;
           if (relativeNormal < 0) {
-            const restitution = p.color === 'steel' ? PHYSICS.steelRestitution : PHYSICS.restitution;
+            const restitution = ball.type === 'bouncy' ? 0.95 : p.color === 'steel' ? PHYSICS.steelRestitution : PHYSICS.restitution * (ball.type === 'jawbreaker' ? 0.6 : 1);
             ball.vx -= (1 + restitution) * relativeNormal * nx;
             ball.vy -= (1 + restitution) * relativeNormal * ny;
           }
-          if (ball.gumball && !ball.gumHits.has(p.id)) {
-            ball.gumHits.add(p.id); ball.gumTime = 0.25;
+          if ((ball.gumball || ball.type === 'taffy') && !ball.gumHits.has(p.id)) {
+            ball.gumHits.add(p.id); ball.gumTime = ball.gumball ? 0.25 : 0.15;
             ball.gumVX = ball.vx; ball.gumVY = ball.vy; ball.vx = 0; ball.vy = 0;
           }
           contacts.add(p.id);

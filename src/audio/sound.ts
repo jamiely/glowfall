@@ -315,8 +315,15 @@ export class SoundEngine {
       else if (cue.text === 'BIG MOUTH!') {
         [110, 138.6, 165].forEach(f => this.bend(f, f * 0.5, 0.4, 0.07, { mid: f * 1.4, formant: [650, 180] }));
       }
-    } else if (cue.type === 'fire') this.fire();
-    else if (cue.type === 'hit') {
+    } else if (cue.type === 'fire') {
+      this.fire();
+      const pitches = { comet: 0, jawbreaker: 110, bouncy: 520, sprinkle: 1400, taffy: 260, splitter: 740 };
+      const pitch = pitches[cue.ballType ?? 'comet'];
+      if (pitch) this.bend(pitch, pitch * 1.8, 0.18, 0.12, { type: 'triangle', vibrato: cue.ballType === 'taffy' ? 60 : 0 });
+    } else if (cue.type === 'split') {
+      this.bend(950, 190, 0.14, 0.16, { type: 'triangle' });
+      this.noiseBurst(0.06, 0.1, 1200, 2400, 400);
+    } else if (cue.type === 'hit') {
       this.hit();
       if (cue.peg.color === 'purple' || cue.peg.color === 'green') this.stinger(cue.peg.color === 'green');
     } else if (cue.type === 'pop') this.pop();

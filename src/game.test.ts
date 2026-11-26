@@ -1,4 +1,5 @@
 import { expect, it } from 'vitest';
+import { BALL_TYPES, type BallType } from './balls';
 import { GameCore } from './game';
 import { AIM, FIELD, PHYSICS, RULES } from './config';
 import { LEVEL_COUNT, loadLevel, type Peg, type Power } from './levels';
@@ -13,7 +14,7 @@ it('fires a three-ball fan for one stock ball, or one ball in single mode', () =
     g.press();
     expect(g.physics.balls).toHaveLength(volley ? 3 : 1);
     expect(g.rules.balls).toBe(stock - 1);
-    expect(g.drainCues()).toEqual([{ type: 'fire' }]);
+    expect(g.drainCues()).toEqual([{ type: 'fire', ballType: 'comet' }]);
     const angles = g.physics.balls.map(b => Math.atan2(b.vx, b.vy));
     expect(angles[0]).toBe(g.angle);
     if (volley) [-7, 7].forEach((d, i) => expect(angles[i + 1]).toBeCloseTo(g.angle + d * Math.PI / 180));
@@ -131,6 +132,7 @@ it.each([false, true])('seeded soak across all 12 levels drains within 20 second
     g.physics = new Physics(g.rules.level.pegs);
     if (volley) {
       // Cover default volleys through the real coordinator, including per-ball watchdogs.
+      g.rules.ballQueue = [BALL_TYPES[shot % BALL_TYPES.length]!, 'comet'];
       g.time = rng.range(0, 2 * AIM.sweepSeconds);
       g.press();
     } else {
@@ -158,3 +160,64 @@ it.each([false, true])('seeded soak across all 12 levels drains within 20 second
   expect(bigBall).toBe(true);
   console.log(`seeded soak: volley=${volley} ${shots}/${shots} shots drained; max=${maxDuration.toFixed(3)}s; catches=${catches}; multiball=${multiball}; bigBall=${bigBall}; seed=20261125`);
 }, 30_000);
+
+function candy(type: BallType) {
+  const g = new GameCore(42); g.volley = false; g.press();
+  g.rules.level.pegs = [peg(1, 5, 4), peg(100, 9, 10, 'orange')];
+  g.physics = new Physics(g.rules.level.pegs);
+  g.rules.ballQueue = [type, 'comet']; g.press();
+  return g;
+}
+function firstHit(g: GameCore) {
+  const b = g.physics.balls[0]!; b.x = 5; b.y = 3; b.vx = 0; b.vy = 5;
+  for (let i = 0; i < 240 && !g.rules.hitOrder.length; i++) g.step();
+  expect(g.rules.hitOrder).toContain(1);
+  return b;
+}
+it('comet is the unchanged default launch', () => {
+  const g = candy('comet'), b = g.physics.balls[0]!;
+  expect(b.radius).toBe(PHYSICS.ballRadius);
+  expect(Math.hypot(b.vx, b.vy)).toBeCloseTo(PHYSICS.fireSpeed);
+});
+it('jawbreaker plows through a peg with more speed than a comet', () => {
+  const heavy = firstHit(candy('jawbreaker')), plain = firstHit(candy('comet'));
+  expect(heavy.radius).toBe(PHYSICS.ballRadius * 1.5);
+  expect(heavy.vy).toBeGreaterThan(0);
+  expect(Math.hypot(heavy.vx, heavy.vy)).toBeGreaterThan(Math.hypot(plain.vx, plain.vy));
+});
+it('bouncy rebounds higher than comet', () => {
+  expect(firstHit(candy('bouncy')).vy).toBeLessThan(firstHit(candy('comet')).vy);
+});
+it('sprinkle is smaller and fires faster', () => {
+  const b = candy('sprinkle').physics.balls[0]!;
+  expect(b.radius).toBe(PHYSICS.ballRadius * 0.6);
+  expect(Math.hypot(b.vx, b.vy)).toBeCloseTo(PHYSICS.fireSpeed * 1.25);
+});
+it('taffy holds each new peg for about 0.15 seconds', () => {
+  const g = candy('taffy'), b = firstHit(g), y = b.y;
+  expect(b.gumTime).toBeCloseTo(0.15, 2);
+  for (let i = 0; i < 34; i++) g.step();
+  expect(b.y).toBe(y);
+  for (let i = 0; i < 4; i++) g.step();
+  expect(b.y).toBeLessThan(y);
+});
+it('splitter becomes three small plain comets only on its first hit', () => {
+  const g = candy('splitter'); firstHit(g);
+  expect(g.physics.balls).toHaveLength(3);
+  expect(g.physics.balls.every(b => b.type === 'comet' && b.radius === PHYSICS.ballRadius * 0.7)).toBe(true);
+  for (let i = 0; i < 120; i++) g.step();
+  expect(g.physics.balls.length).toBeLessThanOrEqual(3);
+});
+it('queue replays by seed and level one is always comet', () => {
+  const sequence = (seed: number, level: number) => {
+    const g = new GameCore(seed); g.press(); g.rules.levelIndex = level;
+    const result = [];
+    for (let i = 0; i < 40; i++) {
+      result.push(g.rules.currentBall); g.rules.fire(); g.rules.endShot(); g.rules.tick(10);
+    }
+    return result;
+  };
+  expect(sequence(42, 1)).toEqual(sequence(42, 1));
+  expect(new Set(sequence(42, 1)).size).toBeGreaterThan(1);
+  expect(sequence(42, 0).every(t => t === 'comet')).toBe(true);
+});

@@ -1,4 +1,5 @@
 import { catcherX, FIELD, launcherAngle, PHYSICS, RULES, VIEW } from './config';
+import { BALLS, type BallType } from './balls';
 import { GameRules, type Effect } from './rules/game';
 import { Physics, type Ball } from './sim/physics';
 import { updateLevelMotion, type Peg } from './levels';
@@ -8,7 +9,9 @@ export type Cue =
   | { type: 'label'; x: number; y: number; text: string }
   /** A big shout across the field (power names, FREE BALL!). */
   | { type: 'stamp'; text: string }
-  | { type: 'fire' | 'clear' | 'steel' | 'overtime' | 'catch' | 'free-ball' };
+  | { type: 'fire'; ballType?: BallType }
+  | { type: 'split' }
+  | { type: 'clear' | 'steel' | 'overtime' | 'catch' | 'free-ball' };
 
 /** Platform-independent coordinator, shared by the browser and headless soak test. */
 export class GameCore {
@@ -40,9 +43,13 @@ export class GameCore {
     } else if (this.rules.fire()) {
       for (const offset of this.volley ? [0, -7, 7] : [0]) {
         const angle = this.angle + offset * Math.PI / 180;
-        this.physics.spawn(FIELD.launcherX, FIELD.launcherY, Math.sin(angle) * PHYSICS.fireSpeed, Math.cos(angle) * PHYSICS.fireSpeed);
+        const type = this.rules.currentBall, spec = BALLS[type];
+        const ball = this.physics.spawn(FIELD.launcherX, FIELD.launcherY, Math.sin(angle) * PHYSICS.fireSpeed * spec.speed, Math.cos(angle) * PHYSICS.fireSpeed * spec.speed, PHYSICS.ballRadius * spec.size);
+        ball.type = type;
       }
-      this.cues.push({ type: 'fire' });
+      const type = this.rules.currentBall;
+      this.cues.push({ type: 'fire', ballType: type });
+      if (BALLS[type].stamp) this.cues.push({ type: 'stamp', text: BALLS[type].stamp });
     }
   }
   /** Continue on the level the run ended on, with physics rebuilt on its fresh field. */
@@ -64,9 +71,10 @@ export class GameCore {
       } else {
         if (e.power === 'multiball' && ball) {
           const copy = this.physics.spawn(ball.x, ball.y, -ball.vx + 1, -Math.max(3, Math.abs(ball.vy)), ball.radius);
+          copy.type = ball.type;
           copy.fireball = ball.fireball; copy.magnet = ball.magnet; copy.gumball = ball.gumball;
         } else if (e.power === 'big-ball') {
-          for (const b of this.physics.balls) b.radius = PHYSICS.ballRadius * 2;
+          for (const b of this.physics.balls) b.radius = Math.max(b.radius, PHYSICS.ballRadius * 2);
         } else if (e.power === 'fireball' || e.power === 'magnet' || e.power === 'gumball') {
           for (const b of this.physics.balls) b[e.power] = true;
         }
@@ -87,6 +95,17 @@ export class GameCore {
           const overtime = this.rules.overtime;
           if (this.rules.level.pegs.find(p => p.id === e.pegId)?.color === 'steel') this.cues.push({ type: 'steel' });
           this.effects(this.rules.hit(e.pegId), ball);
+          if (ball?.type === 'splitter') {
+            ball.type = 'comet';
+            ball.radius *= 0.7;
+            for (const angle of [-0.45, 0.45]) {
+              const copy = this.physics.spawn(ball.x, ball.y,
+                ball.vx * Math.cos(angle) - ball.vy * Math.sin(angle),
+                ball.vx * Math.sin(angle) + ball.vy * Math.cos(angle), ball.radius);
+              copy.fireball = ball.fireball; copy.magnet = ball.magnet; copy.gumball = ball.gumball;
+            }
+            this.cues.push({ type: 'stamp', text: 'SPLIT!' }, { type: 'split' });
+          }
           if (!overtime && this.rules.overtime) this.cues.push({ type: 'overtime' });
           for (const id of this.rules.hitOrder) if (!before.has(id)) {
             const peg = this.rules.level.pegs.find(p => p.id === id)!;

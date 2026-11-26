@@ -1,5 +1,6 @@
 import { FIELD, RULES } from '../config';
 import { LEVEL_COUNT, loadLevel, type Peg, type Level, type Power } from '../levels';
+import { BALL_TYPES, type BallType } from '../balls';
 import { Rng } from '../rng';
 
 export type Phase = 'title' | 'aim' | 'flight' | 'clearing' | 'level-clear' | 'game-over' | 'complete';
@@ -23,6 +24,14 @@ export class GameRules {
   guideShots = 0;
   wideCatcherShots = 0;
   shotNumber = 0;
+  ballQueue: BallType[] = ['comet', 'comet'];
+  get currentBall() { return this.ballQueue[0]!; }
+  get nextBall() { return this.ballQueue[1]!; }
+  private drawBall(): BallType {
+    if (this.levelIndex === 0) return 'comet';
+    const roll = this.rng.next();
+    return roll < 0.4 ? 'comet' : BALL_TYPES[1 + Math.min(4, Math.floor((roll - 0.4) / 0.12))]!;
+  }
   notice = '';
   private clearTime = 0;
   private clearIndex = 0;
@@ -68,6 +77,7 @@ export class GameRules {
     this.guideShots = 0;
     this.wideCatcherShots = 0;
     this.resetShot();
+    this.ballQueue = [this.drawBall(), this.drawBall()];
     this.phase = 'aim';
     this.notice = this.level.name;
   }
@@ -191,6 +201,7 @@ export class GameRules {
         this.notice = 'A BEAUTIFUL FALL';
       } else {
         this.relocatePurple();
+        this.ballQueue = [this.nextBall, this.drawBall()];
         this.phase = 'aim';
         this.notice = '';
       }

@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { PEG_HUE_GLSL } from './theme';
 
 const vertex = /* glsl */ `
-attribute vec4 aData; // colour index (5 = comet), lit, flash, seed
+attribute vec4 aData; // colour index (5 = ball), lit, flash, peg seed / ball type
 attribute float aLen; // capsule half-length in radius units (0 = round candy)
 varying vec2 vQ;
 varying vec4 vData;
@@ -56,6 +56,16 @@ void main() {
     float r = length(q);
     if (r > 1.45) discard;
     vec3 col = mix(INK, vec3(1.0), aa(r - 1.0));
+    // Ball type in aData.w: comet, jawbreaker, bouncy, sprinkle, taffy, splitter.
+    float pattern = 0.0;
+    vec3 candy = CREAM;
+    if (seed > 0.5 && seed < 1.5) { candy = vec3(0.5, 0.85, 0.7); pattern = step(0.5, fract(r * 4.0)); }
+    else if (seed < 2.5 && seed > 1.5) { candy = vec3(1.0, 0.3, 0.6); pattern = 1.0 - smoothstep(0.12, 0.2, abs(q.y + q.x * 0.4)); }
+    else if (seed < 3.5 && seed > 2.5) { candy = vec3(1.0); pattern = step(length(fract(q * 2.5) - 0.5), 0.18); }
+    else if (seed < 4.5 && seed > 3.5) { candy = vec3(0.75, 0.5, 1.0); pattern = step(0.5, fract(q.x * 2.0 + q.y + sin(q.y * 4.0) * 0.3)); }
+    else if (seed > 4.5) { candy = vec3(1.0, 0.65, 0.3); pattern = step(0.5, fract(atan(q.y, q.x) / TAU * 3.0)); }
+    if (seed > 0.5) col = mix(col, mix(candy, seed > 2.5 && seed < 3.5 ? vec3(1.0, 0.3, 0.6) : CREAM, pattern * 0.8), aa(r - 1.0));
+    col = mix(col, vec3(1.0), aa(length(q - vec2(-0.35, -0.4)) - 0.18) * 0.8);
     vec2 s = abs(q - vec2(-0.2, -0.2));
     float star = min(max(s.x * 4.0, s.y) , max(s.x, s.y * 4.0)) - 0.42;
     col = mix(col, vec3(1.0, 0.86, 0.45), aa(star) * aa(r - 1.0));

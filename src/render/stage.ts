@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { BALLS, BALL_TYPES } from '../balls';
 import { AIM, FIELD, PHYSICS, RULES } from '../config';
 import type { Peg } from '../levels';
 import type { GameCore, Cue } from '../game';
@@ -201,7 +202,9 @@ export class Stage {
     const full = core.rules.guideShots > 0;
     const length = full ? 40 : (core.rules.level.guide ?? AIM.guideLengths[core.rules.level.act - 1]!);
     const sim = new Physics(core.rules.level.pegs);
-    const b = sim.spawn(FIELD.launcherX, FIELD.launcherY, Math.sin(core.angle) * PHYSICS.fireSpeed, Math.cos(core.angle) * PHYSICS.fireSpeed);
+    const spec = BALLS[core.rules.currentBall];
+    const b = sim.spawn(FIELD.launcherX, FIELD.launcherY, Math.sin(core.angle) * PHYSICS.fireSpeed * spec.speed, Math.cos(core.angle) * PHYSICS.fireSpeed * spec.speed, PHYSICS.ballRadius * spec.size);
+    b.type = core.rules.currentBall;
     let travelled = 0, count = 0, bounces = 0, lastX = b.x, lastY = b.y, spacing = 0;
     for (let i = 0; i < 1800 && travelled < length && count < 160; i++) {
       const events = sim.step();
@@ -308,12 +311,17 @@ export class Stage {
     }
     // Comets stretch along their velocity, with speed lines behind fast ones (and always just after launch) and a
     // sprinkle tail.
+    if (state.phase === 'aim') {
+      pieces.add(FIELD.launcherX + Math.sin(core.angle) * 1.1, FIELD.launcherY + Math.cos(core.angle) * 1.1, PHYSICS.ballRadius * BALLS[state.currentBall].size, 0, 1, 1, BALL_INDEX, false, 0, BALL_TYPES.indexOf(state.currentBall));
+      pieces.add(FIELD.launcherX + 1.15, FIELD.launcherY, 0.32, 0, 1, 1, BALL_INDEX, false, 0, 0);
+      pieces.add(FIELD.launcherX + 1.15, FIELD.launcherY, 0.19 * BALLS[state.nextBall].size, 0, 1, 1, BALL_INDEX, false, 0, BALL_TYPES.indexOf(state.nextBall));
+    }
     let trailCount = 0, lineCount = 0;
     const launching = this.now - this.launchAt < LAUNCH_SECONDS;
     for (const ball of core.physics.balls) {
       const speed = Math.hypot(ball.vx, ball.vy), angle = Math.atan2(ball.vy, ball.vx);
       const stretch = Math.min(0.45, speed * 0.025);
-      pieces.add(ball.x, ball.y, ball.radius, angle, 1 + stretch, 1 - stretch * 0.6, BALL_INDEX, false, 0, 0);
+      pieces.add(ball.x, ball.y, ball.radius, angle, 1 + stretch, 1 - stretch * 0.6, BALL_INDEX, false, 0, BALL_TYPES.indexOf(ball.type));
       const history = this.trails.get(ball.id) ?? [];
       history.unshift({ x: ball.x, y: ball.y }); history.length = Math.min(22, history.length); this.trails.set(ball.id, history);
       history.forEach((p, i) => {
@@ -321,7 +329,8 @@ export class Stage {
         // Tail: sprinkles in candy colours that wiggle off the path and shrink, faster balls trail longer.
         const fade = 1 - i / 22, wig = motion.calm ? 0 : Math.sin(i * 2.1 + realTime * 9) * 0.06 * (i / 22);
         const r = ball.radius * (0.62 * fade + 0.08);
-        const c = this.trailColor.setHex(i % 4 === 0 ? CREAM : SPRINKLES[(i + ball.id) % SPRINKLES.length]!);
+        const palette = BALLS[ball.type].trail;
+        const c = this.trailColor.setHex(palette[i % palette.length]!);
         this.place(this.trail, trailCount, p.x + wig, p.y - wig, r, r);
         this.trail.setColorAt(trailCount++, state.overtime ? c.lerp(this.hot, 0.5) : c);
       });

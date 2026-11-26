@@ -34,6 +34,19 @@ Volley runs start with 7 stock balls; single runs start with 10. Blue pegs pay 1
 
 Two green pegs activate the level's power: multiball, big ball, a three-shot extended guide, shockwave, Hot Cinnamon (piercing fireball), Sugar Magnet (orange attraction), Sticky Gum (quarter-second peg holds), or Big Mouth (double-width catcher for this shot and the next three). On the last orange approach, time slows to 20%; lighting it opens five Overtime buckets (10k / 25k / 100k / 25k / 10k). Clearing a level pays 10,000 per unused ball **without consuming those balls**, then adds 4 in single runs or 1 in volley runs. The economy is fixed by the mode at run start.
 
+### Ball types
+
+The launcher shows its loaded candy and a next-ball bubble; the aiming subtitle names the next ball. First Light uses only comets. From level 2, the run seed draws 40% comets and 12% each of five specials; a volley shares one type.
+
+- **Comet:** the original cream-and-gold ball.
+- **Jawbreaker:** layered rings, 1.5× radius, plows through candy retaining 85% of normal momentum.
+- **Bouncy:** glossy striped pink gumball, 0.95 peg/wall bounce.
+- **Sprinkle:** dotted white candy, 0.6× radius and 1.25× launch speed.
+- **Taffy:** twisted lilac stripes, holds each new peg for 0.15 seconds.
+- **Splitter:** segmented candy; its first hit makes three 0.7× plain comets in a fan.
+
+Each has a distinct trail and launch sound; specials get comic stamps (splitter at the split). Powers still apply, multiball inherits the type, and big-ball keeps at least twice the base radius. Calm mode adds no new shake or flash.
+
 ### Cabinet modes and scores
 
 Free play is the default. Add `?credits=1` in the browser or launch Electron with `--credits` to require credits. **C** adds a credit, each start/continue costs one, and zero credits shows **INSERT CREDIT**. Credits persist on this browser/cabinet.

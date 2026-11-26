@@ -30,6 +30,21 @@ The reasons for pendulum aim over hold-to-charge:
 - Pressing on time is the same skill as Tower Stacker's, so cabinet players already know it.
 - Hold-to-charge would need a second axis, the angle, which one button cannot give.
 
+## Ball types
+
+A loaded ball and a next-ball bubble sit by the launcher; while aiming the HUD says `NEXT · NAME`. First Light always uses comets. From level 2, the run RNG draws comet at 40%, and each special at 12%. Queue values are plain data, replaced rather than mutated, so forecast clones keep the same shot. All three volley balls share the loaded type.
+
+| Type | Behaviour | Candy / trail |
+| --- | --- | --- |
+| Comet | Original radius and speed | Cream star / cream-gold |
+| Jawbreaker | 1.5× radius; plows through non-steel pegs retaining 85% of normal momentum | Layered rings / mint-cyan |
+| Bouncy | 0.95 restitution on pegs and walls | Glossy striped pink gumball / pink |
+| Sprinkle | 0.6× radius, 1.25× fire speed | White with dots / white-cyan-gold |
+| Taffy | Holds each new peg for 0.15 seconds using the gum mechanism | Twisted lilac stripes / lilac-pink |
+| Splitter | First peg hit bursts into three 0.7× plain comets in a fan | Segmented candy / orange-gold-mint |
+
+Every type has a launch sound variant; splitter also pops on splitting. Specials stamp their names on firing, except `SPLIT!` on the burst. No additional shake or flash is introduced in calm mode. Big-ball keeps the maximum of the type's radius and twice base radius. Fireball, magnet and gum still apply; multiball copies inherit their type and power flags. Gum power's 0.25-second hold takes precedence over taffy's 0.15 seconds.
+
 ## Pegs
 
 | Peg | Look | Points | Rule |
@@ -73,7 +88,7 @@ Each power has one clear effect and needs no extra input.
 ## Levels and progression
 
 - **One credit = one run.** A volley run starts with 7 stock balls and adds 1 stock ball on level clear; a single run retains 10 starting balls and +4 per clear. The economy is latched at run start, so switching firing mode mid-run does not change its stock/reward schedule. Stock carries over, and catches and 25K shots add more. Every Overtime landing still pays, even within a volley.
-- **Balance probe:** the same carry-over sampled-angle bot (seeds 42/137) lost on level 8/8 in single mode. Untuned volley (10/+4) reached level 12 with 51/43 balls. A 7/+0 probe lost on level 10/5 but made level clears feel unrewarded. Of the rewarded variants, 7/+1 cleared level 12 with 12 balls for seed 42 and lost on level 7 for seed 137; 7/+2 cleared level 12 with 24/16 balls. Choose 7/+1 as the closer option to single-mode depth while keeping a clear reward. Seed 42 still carries through the full authored run: this remains an economy risk, not proof of matching depth for both seeds. All 12 independent levels clear from 7 stock for seeds 42, 137 and 2026. This is bot calibration, not human playtesting.
+- **Pre-ball-types balance probe:** the same carry-over sampled-angle bot (seeds 42/137) lost on level 8/8 in single mode. Untuned volley (10/+4) reached level 12 with 51/43 balls. A 7/+0 probe lost on level 10/5 but made level clears feel unrewarded. Of the rewarded variants, 7/+1 cleared level 12 with 12 balls for seed 42 and lost on level 7 for seed 137; 7/+2 cleared level 12 with 24/16 balls. Choose 7/+1 as the closer option to single-mode depth while keeping a clear reward. Seed 42 still carries through the full authored run: this remains an economy risk, not proof of matching depth for both seeds. All 12 independent levels clear from 7 stock for seeds 42, 137 and 2026. With seeded candy types, the carry-over probe now clears all twelve with 10/12 stock left for seeds 42/137 respectively. The specials therefore make this bot's full-run economy more generous. This is bot calibration, not human playtesting.
 - **Twelve hand-made levels**, in four acts of three. Each act adds one idea:
   - Act 1: still rows and rings, with the full guide.
   - Act 2: bricks and steel bumpers, with a shorter guide.

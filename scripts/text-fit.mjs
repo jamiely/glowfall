@@ -71,7 +71,7 @@ try {
       await check('arcade extra', '.overlay-card, .initials, .instructions, .high-scores');
     }
     await page.evaluate(() => { document.querySelector('#overlay').hidden = true; });
-    for (const text of ['NICE!!', 'WILD!!', 'BONKERS!!', 'UNREAL!!!', 'OVERTIME!!!', 'FREE BALL!', 'SWEET!!', 'SHOCKWAVE', 'MULTIBALL', 'BIG BALL']) {
+    for (const text of ['NICE!!', 'WILD!!', 'BONKERS!!', 'UNREAL!!!', 'OVERTIME!!!', 'FREE BALL!', 'SWEET!!', 'SHOCKWAVE', 'MULTIBALL', 'BIG BALL', 'JAWBREAKER!', 'BOUNCY!', 'SPRINKLE!', 'TAFFY!', 'SPLIT!']) {
       await page.evaluate(text => window.glowfall.stage.shouts.shout(text, 2, performance.now() / 1000, text === 'OVERTIME!!!' ? 'ラストチャンス!' : 'キラキラ!', text === 'SWEET!!' ? 'party' : ''), text);
       await check(text, '.shout b, .shout span');
       if (text === 'UNREAL!!!') await shot('stamp');
@@ -93,9 +93,14 @@ try {
       document.querySelector('#subtitle').textContent = 'SUGAR SUN · EXTENDED GUIDE · OVERTIME +100,000';
     });
     await check('HUD', '.hud-top, .hud-bottom, #prompt, #subtitle', true);
+    await page.evaluate(() => {
+      const g = window.glowfall; g.core.rules.phase = 'aim'; g.core.rules.ballQueue = ['comet', 'jawbreaker'];
+      g.hud.update(g.core, g.sound, false, { credits: g.credits, scores: [], initials: null, continueSeconds: null, attract: null, now: 0 });
+    });
+    await check('NEXT · JAWBREAKER', '#subtitle', true);
     await page.evaluate(() => { document.querySelectorAll('.bucket-label').forEach(el => { el.hidden = false; }); });
     await check('bucket labels', '.bucket-label');
-    console.log(`${width}x${height}: checked titles, arcade extras, 10 stamps, tally, wipe, both cutins, HUD, buckets`);
+    console.log(`${width}x${height}: checked titles, arcade extras, 15 stamps, tally, wipe, both cutins, HUD, buckets`);
     await page.close();
   }
 } finally { await browser.close(); }

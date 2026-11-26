@@ -102,7 +102,7 @@ export class Hud {
     };
     this.prompt.textContent = prompts[g.phase];
     this.subtitle.textContent = g.phase === 'flight' ? 'HOLD SPACE TO FAST-FORWARD' :
-      g.notice || `${g.level.name.toUpperCase()} · ${g.level.power.toUpperCase()}`;
+      g.phase === 'aim' ? `NEXT · ${g.nextBall.toUpperCase()}` : g.notice || `${g.level.name.toUpperCase()} · ${g.level.power.toUpperCase()}`;
     this.speed.hidden = !fastForward || g.phase !== 'flight';
     this.soundButton.textContent = sound.muted ? 'SOUND OFF' : 'SOUND ON';
     this.motionLabel.textContent = motion.calm ? 'R · CALM' : 'R · WILD';

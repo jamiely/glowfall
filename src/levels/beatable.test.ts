@@ -75,7 +75,9 @@ it.each(Array.from({ length: LEVEL_COUNT }, (_, level) => level))('a sampled-ang
       // Independent default-stock trials, not a proof of carry-over run balance.
       const core = new GameCore(seed);
       core.press();
-      core.rules.levelIndex = level;
+      // Prepare the real level's seeded ball queue as well as its authored field.
+      Object.assign(core.rules, { levelIndex: level - 1, phase: 'level-clear' });
+      core.rules.nextLevel();
       core.rules.level = loadLevel(level, new Rng(seed));
       core.physics = new Physics(core.rules.level.pegs);
       expect(core.rules.balls).toBe(RULES.volleyStartBalls);
