@@ -21,6 +21,7 @@ export class GameRules {
   orangeCleared = 0;
   overtime = false;
   guideShots = 0;
+  wideCatcherShots = 0;
   shotNumber = 0;
   notice = '';
   private clearTime = 0;
@@ -62,6 +63,7 @@ export class GameRules {
     this.orangeCleared = 0;
     this.overtime = false;
     this.guideShots = 0;
+    this.wideCatcherShots = 0;
     this.resetShot();
     this.phase = 'aim';
     this.notice = this.level.name;
@@ -108,6 +110,7 @@ export class GameRules {
     this.lastHitY = peg.y;
     if (peg.color === 'green') {
       effects.push({ type: 'power', power: this.level.power });
+      if (this.level.power === 'wide-catcher') this.wideCatcherShots = 4;
       if (this.level.power === 'guide') this.guideShots = 4; // current shot + next three
       if (this.level.power === 'shockwave') {
         for (const other of this.level.pegs) {
@@ -160,6 +163,7 @@ export class GameRules {
     this.clearTime = 0;
     this.clearIndex = 0;
     if (this.guideShots) this.guideShots--;
+    if (this.wideCatcherShots) this.wideCatcherShots--;
     return effects;
   }
   tick(dt: number): Peg[] {

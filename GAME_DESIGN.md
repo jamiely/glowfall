@@ -48,6 +48,11 @@ Powers, one per level:
 - **Guide:** the next three shots show the full path, with the first two bounces.
 - **Shockwave:** lights every peg within a radius.
 
+- **Hot Cinnamon (fireball):** passes through non-steel pegs and bricks, lighting them, for the rest of the shot. Steel still bounces.
+- **Sugar Magnet:** gently pulls every ball toward the nearest unlit orange for this shot; stall recovery still applies.
+- **Sticky Gum:** each new peg holds the ball for 0.25 s, then releases its bounce. Holds pause the stall clocks.
+- **Big Mouth:** doubles the catcher width for this shot and the next three (refreshes, does not stack).
+
 Each power has one clear effect and needs no extra input.
 
 **Stuck balls.** A ball resting on pegs for 1.5 s makes the lit pegs it touches pop early, as Peggle does. After 3 s it drops straight down.

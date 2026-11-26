@@ -306,7 +306,16 @@ export class SoundEngine {
     (green ? [0, 7, 14] : [0, 3, 10]).forEach((n, i) => this.tone(523 * 2 ** (n / 12), 0.4, 0.09, i * 0.035, true));
   }
   cue(cue: Cue) {
-    if (cue.type === 'fire') this.fire();
+    if (cue.type === 'stamp' && this.ctx && !this.muted) {
+      if (cue.text === 'FIREBALL!') {
+        this.noiseBurst(0.55, 0.13, 200, 3600, 500, 0, 0.1);
+        this.noiseBurst(0.12, 0.09, 4000, 6000, 1800, 0.2);
+      } else if (cue.text === 'MAGNET!') this.bend(180, 780, 0.65, 0.13, { vibrato: 90, type: 'triangle' });
+      else if (cue.text === 'STICKY!') this.bend(440, 260, 0.65, 0.14, { mid: 70, vibrato: 30 });
+      else if (cue.text === 'BIG MOUTH!') {
+        [110, 138.6, 165].forEach(f => this.bend(f, f * 0.5, 0.4, 0.07, { mid: f * 1.4, formant: [650, 180] }));
+      }
+    } else if (cue.type === 'fire') this.fire();
     else if (cue.type === 'hit') {
       this.hit();
       if (cue.peg.color === 'purple' || cue.peg.color === 'green') this.stinger(cue.peg.color === 'green');

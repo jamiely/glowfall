@@ -31,7 +31,7 @@ The root `index.html` is the Vite source entry, not the standalone build. `?seed
 
 Start with 10 balls. Blue pegs pay 10, orange 100, purple 500. The purple relocates each shot. Orange tiers increase the multiplier at 10/15/19/22 to ×2/×3/×5/×10. Lit pegs pop in hit order when the shot ends. Long falls, peg streaks and catches award style bonuses. A 25,000-point shot awards one free ball; each catcher catch awards another.
 
-Two green pegs activate the level's power: multiball, big ball, a three-shot extended guide, or shockwave. On the last orange approach, time slows to 20%; lighting it opens five Overtime buckets (10k / 25k / 100k / 25k / 10k). Clearing a level pays 10,000 per unused ball **without consuming those balls**, then adds three.
+Two green pegs activate the level's power: multiball, big ball, a three-shot extended guide, shockwave, Hot Cinnamon (piercing fireball), Sugar Magnet (orange attraction), Sticky Gum (quarter-second peg holds), or Big Mouth (double-width catcher for this shot and the next three). On the last orange approach, time slows to 20%; lighting it opens five Overtime buckets (10k / 25k / 100k / 25k / 10k). Clearing a level pays 10,000 per unused ball **without consuming those balls**, then adds three.
 
 ### Cabinet modes and scores
 
@@ -51,7 +51,7 @@ npm test
 npm run build
 ```
 
-Vitest runs in Node: maximum-speed peg-row collision, capsule/kinematic response, stuck-ball recovery, scoring/multiplier/free-ball/win/loss rules, powers, the arcade state machines (initials, credits, continues, scores), and validators for all twelve levels, with moving pegs sampled over a minute. The integrated seeded soak fires **200 shots** (including multiball and big ball); every ball must leave or be caught within 20 seconds of simulation time. A sampled-angle bot must clear each of the twelve levels from ten balls plus earned rewards, for three seeds. That is per level, not proof that a full run's ball economy is balanced. No wall-clock timers or rendering are needed by these tests.
+Vitest runs in Node: maximum-speed peg-row collision, capsule/kinematic response, stuck-ball recovery, scoring/multiplier/free-ball/win/loss rules, powers, the arcade state machines (initials, credits, continues, scores), and validators for all twelve levels, with moving pegs sampled over a minute. The integrated seeded soak fires **200 shots** (including all eight powers); every ball must leave or be caught within 20 seconds of simulation time. A sampled-angle bot must clear each of the twelve levels from ten balls plus earned rewards, for three seeds. That is per level, not proof that a full run's ball economy is balanced. No wall-clock timers or rendering are needed by these tests.
 
 To regenerate the two mid-shot documentation images against a running dev server:
 

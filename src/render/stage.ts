@@ -4,7 +4,7 @@ import type { Peg } from '../levels';
 import type { GameCore, Cue } from '../game';
 import { Physics } from '../sim/physics';
 import { Backdrop, SCENE, SCENE_FOR_ACT } from './backdrop';
-import { BALL_INDEX, PEG_INDEX, THEME, hex } from './theme';
+import { BALL_INDEX, PEG_INDEX, POWER_INDEX, THEME, hex } from './theme';
 import { Pieces } from './pegs';
 import { makeCatcher, makeLauncher, type CatcherFace, type LauncherFace } from './characters';
 import { Shouts } from './shouts';
@@ -271,7 +271,7 @@ export class Stage {
     this.lastPhase = state.phase;
     // Catcher gasps when a ball falls just past its rim.
     for (const b of core.physics.balls) {
-      const dx = Math.abs(b.x - core.catcher) - PHYSICS.catcherWidth / 2;
+      const dx = Math.abs(b.x - core.catcher) - core.catcherWidth / 2;
       if (!state.overtime && b.vy > 0 && b.y > 11 && dx > -0.05 && dx < 1) this.catcherMood = { face: 'gasp', until: this.now + 0.4 };
     }
     this.launcherFace.set(this.now < this.launcherMood.until ? this.launcherMood.face : 'calm');
@@ -285,6 +285,7 @@ export class Stage {
     this.react(core, realTime, dt);
     this.updateParty(core, dt);
     const pieces = this.pieces;
+    pieces.material.uniforms.uPower!.value = POWER_INDEX[state.level.power];
     pieces.begin();
     // During the clear party the leftover candies pop away one by one, so the choir and the tally own the field.
     const party = state.phase === 'level-clear' && this.partyLevel === state.level.pegs ? this.now - this.partyAt : -1;
@@ -350,7 +351,7 @@ export class Stage {
     const g = motion.calm ? 0 : wobble(this.gulp) * 0.4;
     this.catcher.position.set(core.catcher, -PHYSICS.catcherY, 0.1);
     this.catcher.rotation.z = motion.calm ? 0 : Math.sin(realTime * 9) * 0.06;
-    this.catcherFace.mesh.scale.set(1 + g, 1 - g, 1);
+    this.catcherFace.mesh.scale.set((1 + g) * core.catcherWidth / PHYSICS.catcherWidth, 1 - g, 1);
     this.catcher.visible = !state.overtime;
     const buckets = state.overtime && (state.phase === 'flight' || state.phase === 'clearing');
     for (const label of this.bucketLabels) label.hidden = !buckets;

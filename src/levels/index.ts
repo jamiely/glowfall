@@ -14,7 +14,7 @@ import { FIELD, PHYSICS, RULES } from '../config';
 import { Rng } from '../rng';
 
 export type Color = 'blue' | 'orange' | 'purple' | 'green' | 'steel';
-export type Power = 'multiball' | 'big-ball' | 'guide' | 'shockwave';
+export type Power = 'multiball' | 'big-ball' | 'guide' | 'shockwave' | 'fireball' | 'magnet' | 'gumball' | 'wide-catcher';
 export interface Peg {
   id: number;
   x: number; y: number;
