@@ -3,8 +3,10 @@ import { closestPoint, type Peg } from '../levels';
 
 export interface Ball {
   id: number; x: number; y: number; vx: number; vy: number; radius: number;
-  /** Seconds since the ball last got `PHYSICS.stallProgress` deeper; contact and motion never reset it. */
-  stallTime: number; deepest: number; dropping: boolean;
+  /** Seconds the ball has stayed within `stallRadius` of `anchor` without lighting a peg: resting in a cradle. */
+  stallTime: number; anchorX: number; anchorY: number;
+  /** Seconds without lighting a peg or reaching a new depth: circling a moving ring or a bounce loop. */
+  idleTime: number; deepest: number; dropping: boolean;
   contacts: Set<number>;
 }
 export type SimEvent =
@@ -21,8 +23,8 @@ export class Physics {
   constructor(public pegs: Peg[]) {}
 
   spawn(x: number, y: number, vx: number, vy: number, radius = PHYSICS.ballRadius): Ball {
-    const ball: Ball = { id: this.nextId++, x, y, vx, vy, radius, stallTime: 0, deepest: y,
-      dropping: false, contacts: new Set() };
+    const ball: Ball = { id: this.nextId++, x, y, vx, vy, radius, stallTime: 0, anchorX: x, anchorY: y,
+      idleTime: 0, deepest: y, dropping: false, contacts: new Set() };
     this.balls.push(ball);
     return ball;
   }
@@ -39,6 +41,7 @@ export class Physics {
       const steps = Math.max(1, Math.ceil((PHYSICS.maxSpeed + surfaceSpeed) * dt / (minRadius * 0.5)));
       const h = dt / steps;
       const touched = new Set<number>();
+      let litNew = false;
       for (let n = 0; n < steps; n++) {
         const oldY = ball.y;
         ball.vy += PHYSICS.gravity * h;
@@ -70,6 +73,7 @@ export class Physics {
           touched.add(p.id);
           if (!ball.contacts.has(p.id) && !events.some(e => e.type === 'hit' && e.pegId === p.id && e.ballId === ball.id)) {
             events.push({ type: 'hit', pegId: p.id, ballId: ball.id, x: ball.x, y: ball.y });
+            if (!p.lit && p.color !== 'steel') litNew = true;
           }
         }
         ball.contacts = contacts;
@@ -85,15 +89,20 @@ export class Physics {
           break;
         }
       }
-      // Stuck = not getting deeper, whether resting in a cradle or riding a moving ring.
-      if (ball.y > ball.deepest + PHYSICS.stallProgress) { ball.deepest = ball.y; ball.stallTime = 0; }
-      else ball.stallTime += dt;
-      if (ball.stallTime + 1e-8 >= PHYSICS.earlyPopSeconds) {
+      // Two watchdogs. Rolling along a rail, rebounding upward or lighting pegs is progress; staying put
+      // (stall) or getting nowhere new for a long time (idle, e.g. riding a moving ring) is not.
+      if (litNew || Math.hypot(ball.x - ball.anchorX, ball.y - ball.anchorY) > PHYSICS.stallRadius) {
+        ball.anchorX = ball.x; ball.anchorY = ball.y; ball.stallTime = 0;
+      } else ball.stallTime += dt;
+      if (litNew || ball.y > ball.deepest + PHYSICS.idleProgress) { ball.deepest = Math.max(ball.deepest, ball.y); ball.idleTime = 0; }
+      else ball.idleTime += dt;
+      const stuck = Math.max(ball.stallTime, ball.idleTime - (PHYSICS.idleSeconds - PHYSICS.dropSeconds));
+      if (stuck + 1e-8 >= PHYSICS.earlyPopSeconds) {
         const pegIds = this.pegs.filter(p => touched.has(p.id) && p.lit && !this.disabled.has(p.id)).map(p => p.id);
         pegIds.forEach(id => this.disabled.add(id));
         if (pegIds.length) events.push({ type: 'stuck-clear', pegIds });
       }
-      if (ball.stallTime + 1e-8 >= PHYSICS.dropSeconds) {
+      if (stuck + 1e-8 >= PHYSICS.dropSeconds) {
         ball.dropping = true;
         ball.vx = 0;
         ball.vy = 3;

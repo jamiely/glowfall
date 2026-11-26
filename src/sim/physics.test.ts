@@ -45,6 +45,28 @@ describe('custom fixed-step physics', () => {
     while (core.rules.phase === 'flight' && steps < 30 / PHYSICS.dt) { core.step(); core.drainCues(); steps++; }
     expect(core.rules.phase).not.toBe('flight');
   });
+  it('lets a ball roll the length of a flat rail without popping or dropping it', () => {
+    const sim = new Physics([peg(1, 1, 5, { x2: 9, y2: 5, lit: true })]);
+    const ball = sim.spawn(1.5, 5 - 0.16 - PHYSICS.ballRadius, 1.5, 0);
+    const events: string[] = [];
+    for (let i = 0; i < 6 / PHYSICS.dt && ball.x < 9; i++) for (const e of sim.step()) events.push(e.type);
+    expect(ball.x).toBeGreaterThan(9);
+    expect(ball.dropping).toBe(false);
+    expect(events).not.toContain('stuck-clear');
+  });
+  it('does not force-drop a ball that keeps lighting pegs (level 7, seed 42)', () => {
+    const core = new GameCore(42);
+    core.press();
+    core.rules.levelIndex = 6;
+    core.rules.level = loadLevel(6, new Rng(42));
+    core.physics = new Physics(core.rules.level.pegs);
+    for (let i = 0; i < 1008; i++) core.step();
+    core.press();
+    for (let i = 0; i < 3.4 / PHYSICS.dt && core.rules.phase === 'flight'; i++) {
+      core.step(); core.drainCues();
+      expect(core.physics.balls.some(b => b.dropping)).toBe(false);
+    }
+  });
   it('defines an aim guide length for every act', () => {
     const acts = new Set(Array.from({ length: LEVEL_COUNT }, (_, i) => loadLevel(i, new Rng(1)).act));
     for (const act of acts) expect(AIM.guideLengths[act - 1]).toBeGreaterThan(0);

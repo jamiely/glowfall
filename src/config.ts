@@ -10,8 +10,11 @@ export const PHYSICS = {
   restitution: 0.76,
   steelRestitution: 0.94,
   wallRestitution: 0.8,
-  /** A ball that gets no deeper than this for earlyPopSeconds/dropSeconds counts as stuck. */
-  stallProgress: 0.25,
+  /** Stall: a ball staying within this radius for earlyPopSeconds/dropSeconds without lighting a peg is stuck. */
+  stallRadius: 0.5,
+  /** Idle: no peg lit and no new depth record of this much for idleSeconds forces the drop (pops at idleSeconds - 1.5). */
+  idleProgress: 0.25,
+  idleSeconds: 7,
   earlyPopSeconds: 1.5,
   dropSeconds: 3,
   catcherY: 12.55,
