@@ -159,6 +159,8 @@ export class SoundEngine {
     }
   }
   update(core: GameCore, active: boolean) {
+    // Read before this frame's update: an Overtime ball lands in a paying bucket, never a drain.
+    const overtime = this.overtime;
     this.active = active; this.tier = core.rules.multiplier;
     this.overtime = core.rules.overtime; this.roll = core.lastApproach;
     const phase = core.rules.phase;
@@ -169,7 +171,7 @@ export class SoundEngine {
         if (active) this.squeal(this.stampTier);
       }
     }
-    if (active && this.phase === 'flight' && phase !== 'flight' && !this.caught) this.bend(1200, 140, 0.6, 0.09);
+    if (active && this.phase === 'flight' && phase !== 'flight' && !this.caught && !overtime && !core.rules.overtime) this.bend(1200, 140, 0.6, 0.09);
     this.phase = phase;
     const sweep = Math.floor((core.time + AIM.sweepSeconds / 2) / AIM.sweepSeconds);
     if (active && core.rules.phase === 'aim' && this.sweep >= 0 && sweep !== this.sweep) this.tone(850, 0.035, 0.025);
