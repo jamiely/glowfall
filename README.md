@@ -26,12 +26,13 @@ The root `index.html` is the Vite source entry, not the standalone build. `?seed
 - **Hold Space** during flight for ×2 fast-forward. Auto-repeated keydowns never fire another ball.
 - **C:** adds one credit per press in credit mode; ignored in free play. Held/repeated inputs, including JoyToKey repeats without the browser repeat flag, never add extra credits. A JoyToKey hold-to-exit mapping belongs outside the game.
 - **F11:** toggle fullscreen. Desktop **`--fullscreen`** starts fullscreen; desktop **Escape** quits. In the browser, Escape leaves browser fullscreen.
+- **V:** toggle the remembered firing mode: default **VOLLEY** fires three balls at the aim angle and ±7° for one stock ball; **SINGLE** fires one. Switching during flight changes the next shot, not the balls already flying.
 - **R:** calm motion: no shake, zoom punches, spinning, wobble or jitter. It follows the system's reduce-motion setting until toggled, then the choice is remembered; the HUD shows `R · WILD` or `R · CALM`.
 - **M** or **SOUND ON/OFF:** mute is remembered. Audio unlocks on the first input. Synthesized music adds layers at ×5 and ×10; the last orange gets a drum roll and Overtime a finale.
 
-Start with 10 balls. Blue pegs pay 10, orange 100, purple 500. The purple relocates each shot. Orange tiers increase the multiplier at 10/15/19/22 to ×2/×3/×5/×10. Lit pegs pop in hit order when the shot ends. Long falls, peg streaks and catches award style bonuses. A 25,000-point shot awards one free ball; each catcher catch awards another.
+Volley runs start with 7 stock balls; single runs start with 10. Blue pegs pay 10, orange 100, purple 500. The purple relocates each shot. Orange tiers increase the multiplier at 10/15/19/22 to ×2/×3/×5/×10. Lit pegs pop in hit order when the shot ends. Long falls, peg streaks and catches award style bonuses. A 25,000-point shot awards one free ball; the catcher refunds at most one stock ball per shot (each catch still scores 1,000).
 
-Two green pegs activate the level's power: multiball, big ball, a three-shot extended guide, shockwave, Hot Cinnamon (piercing fireball), Sugar Magnet (orange attraction), Sticky Gum (quarter-second peg holds), or Big Mouth (double-width catcher for this shot and the next three). On the last orange approach, time slows to 20%; lighting it opens five Overtime buckets (10k / 25k / 100k / 25k / 10k). Clearing a level pays 10,000 per unused ball **without consuming those balls**, then adds three.
+Two green pegs activate the level's power: multiball, big ball, a three-shot extended guide, shockwave, Hot Cinnamon (piercing fireball), Sugar Magnet (orange attraction), Sticky Gum (quarter-second peg holds), or Big Mouth (double-width catcher for this shot and the next three). On the last orange approach, time slows to 20%; lighting it opens five Overtime buckets (10k / 25k / 100k / 25k / 10k). Clearing a level pays 10,000 per unused ball **without consuming those balls**, then adds 4 in single runs or 1 in volley runs. The economy is fixed by the mode at run start.
 
 ### Cabinet modes and scores
 
@@ -51,7 +52,7 @@ npm test
 npm run build
 ```
 
-Vitest runs in Node: maximum-speed peg-row collision, capsule/kinematic response, stuck-ball recovery, scoring/multiplier/free-ball/win/loss rules, powers, the arcade state machines (initials, credits, continues, scores), and validators for all twelve levels, with moving pegs sampled over a minute. The integrated seeded soak fires **200 shots** (including all eight powers); every ball must leave or be caught within 20 seconds of simulation time. A sampled-angle bot must clear each of the twelve levels from ten balls plus earned rewards, for three seeds. That is per level, not proof that a full run's ball economy is balanced. No wall-clock timers or rendering are needed by these tests.
+Vitest runs in Node: maximum-speed peg-row collision, capsule/kinematic response, stuck-ball recovery, scoring/multiplier/free-ball/win/loss rules, powers, the arcade state machines (initials, credits, continues, scores), and validators for all twelve levels, with moving pegs sampled over a minute. The integrated seeded soaks fire **200 single shots and 40 volleys** (including all eight powers); every ball must leave or be caught within 20 seconds of simulation time. A sampled-angle bot must clear each of the twelve levels from the default seven-ball volley stock plus earned rewards, for three seeds. That is per level, not proof that a full run's ball economy is balanced. No wall-clock timers or rendering are needed by these tests.
 
 To regenerate the two mid-shot documentation images against a running dev server:
 

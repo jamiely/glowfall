@@ -31,6 +31,7 @@ export class GameRules {
   /** This shot touched any peg, brick or steel, or was caught: no bare-shot refund. */
   private touched = false;
   private caught = false;
+  private levelReward = RULES.levelBalls;
   private rng: Rng;
 
   constructor(private seed: number) {
@@ -38,13 +39,15 @@ export class GameRules {
     this.level = loadLevel(0, this.rng);
   }
   get multiplier() { return multiplierFor(this.orangeCleared * RULES.orangeCount / (this.level.orangeCount ?? RULES.orangeCount)); }
+  get levelBalls() { return this.levelReward; }
   get shotScore() { return this.shotBase * this.multiplier + this.shotBonus; }
   get orangesLeft() { return this.level.pegs.filter(p => p.color === 'orange' && !p.lit && !p.removed).length; }
   get orangeTotal() { return this.level.pegs.filter(p => p.color === 'orange').length; }
 
-  start() {
+  start(volley = false) {
     this.rng = new Rng(this.seed);
-    this.balls = RULES.startBalls;
+    this.balls = volley ? RULES.volleyStartBalls : RULES.startBalls;
+    this.levelReward = volley ? RULES.volleyLevelBalls : RULES.levelBalls;
     this.score = 0;
     this.levelIndex = 0;
     this.shotNumber = 0;
@@ -128,10 +131,11 @@ export class GameRules {
   }
   catchBall(): Effect[] {
     if (this.phase !== 'flight' || this.overtime) return [];
-    this.balls++;
+    const first = !this.caught;
+    if (first) this.balls++;
     this.caught = true;
     this.shotBonus += RULES.catcherBonus;
-    return [{ type: 'bonus', text: 'CATCH · FREE BALL', points: RULES.catcherBonus }];
+    return [{ type: 'bonus', text: first ? 'CATCH · FREE BALL' : 'CATCH', points: RULES.catcherBonus }];
   }
   bucket(x: number): number {
     if (!this.overtime || this.phase !== 'flight') return 0;
@@ -179,8 +183,8 @@ export class GameRules {
       if (this.orangesLeft === 0) {
         const pay = this.balls * RULES.unusedBallPay;
         this.score += pay;
-        this.notice = `UNUSED BALLS +${pay.toLocaleString('en-US')} · +${RULES.levelBalls} BALLS`;
-        this.balls += RULES.levelBalls;
+        this.notice = `UNUSED BALLS +${pay.toLocaleString('en-US')} · +${this.levelReward} BALLS`;
+        this.balls += this.levelReward;
         this.phase = 'level-clear';
       } else if (this.balls === 0) {
         this.phase = 'game-over';

@@ -6,6 +6,7 @@ import { Hud } from './ui/hud';
 import { AttractCycle, ButtonLatch, ContinueOffer, Credits, InitialsEntry, addHighScore, highScores, qualifies } from './rules/arcade';
 import { DemoPlayer } from './attract';
 import { motion } from './render/motion';
+import { volley } from './volley';
 
 const CLEAR_SKIP_SECONDS = 1.5;
 
@@ -31,6 +32,7 @@ export class Game {
 
   constructor(private root: HTMLElement, seed: number, debug = false) {
     this.core = new GameCore(seed);
+    this.core.volley = volley.enabled;
     this.credits = new Credits(new URLSearchParams(location.search).get('credits') === '1', Number(localStorage.getItem('glowfall-credits')));
     this.hud = new Hud(root);
     this.stage = new Stage(this.hud.viewport);
@@ -55,6 +57,7 @@ export class Game {
         this.initials?.step(e.code === 'ArrowDown' || e.code === 'ArrowLeft' ? -1 : 1, this.now());
       } else if (e.code === 'KeyM') { this.sound.unlock(); this.sound.toggleMute(); }
       else if (e.code === 'KeyR') motion.toggle();
+      else if (e.code === 'KeyV') { volley.toggle(); this.core.volley = volley.enabled; }
       else if (e.code === 'F11') {
         e.preventDefault();
         if (document.fullscreenElement) void document.exitFullscreen();

@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { AIM, FIELD, PHYSICS } from '../config';
+import { AIM, FIELD, PHYSICS, RULES } from '../config';
 import { GameCore } from '../game';
 import { GameRules } from '../rules/game';
 import { Physics } from '../sim/physics';
@@ -68,17 +68,17 @@ function drain(core: GameCore): number {
 }
 
 // One test per level keeps each under its timeout on slower CI runners.
-it.each(Array.from({ length: LEVEL_COUNT }, (_, level) => level))('a sampled-angle bot clears level %i (0-based) with ten balls plus earned rewards, for three seeds', level => {
+it.each(Array.from({ length: LEVEL_COUNT }, (_, level) => level))('a sampled-angle bot clears level %i (0-based) with the default volley stock plus earned rewards, for three seeds', level => {
   const stats = Array.from({ length: LEVEL_COUNT }, () => ({ shots: 0, minShots: Infinity, maxDuration: 0, pegs: 0, candidates: 0 }));
   for (const seed of [42, 137, 2026]) {
     {
-      // Independent ten-ball trials, not a proof of carry-over run balance.
+      // Independent default-stock trials, not a proof of carry-over run balance.
       const core = new GameCore(seed);
       core.press();
       core.rules.levelIndex = level;
       core.rules.level = loadLevel(level, new Rng(seed));
       core.physics = new Physics(core.rules.level.pegs);
-      expect(core.rules.balls).toBe(10);
+      expect(core.rules.balls).toBe(RULES.volleyStartBalls);
       expect(core.rules.level.id).toBe(level + 1);
       const stat = stats[level]!;
       stat.pegs = core.rules.level.pegs.length;

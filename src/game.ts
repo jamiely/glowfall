@@ -14,6 +14,7 @@ export type Cue =
 export class GameCore {
   rules: GameRules;
   physics: Physics;
+  volley = true;
   time = 0;
   cues: Cue[] = [];
   constructor(seed: number) {
@@ -33,11 +34,14 @@ export class GameCore {
   press() {
     const phase = this.rules.phase;
     if (phase === 'title' || phase === 'game-over' || phase === 'complete') {
-      this.rules.start(); this.resetPhysics();
+      this.rules.start(this.volley); this.resetPhysics();
     } else if (phase === 'level-clear') {
       this.rules.nextLevel(); this.resetPhysics();
     } else if (this.rules.fire()) {
-      this.physics.spawn(FIELD.launcherX, FIELD.launcherY, Math.sin(this.angle) * PHYSICS.fireSpeed, Math.cos(this.angle) * PHYSICS.fireSpeed);
+      for (const offset of this.volley ? [0, -7, 7] : [0]) {
+        const angle = this.angle + offset * Math.PI / 180;
+        this.physics.spawn(FIELD.launcherX, FIELD.launcherY, Math.sin(angle) * PHYSICS.fireSpeed, Math.cos(angle) * PHYSICS.fireSpeed);
+      }
       this.cues.push({ type: 'fire' });
     }
   }

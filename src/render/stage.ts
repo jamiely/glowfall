@@ -169,9 +169,9 @@ export class Stage {
     this.shake(0.7); this.zoomTo(5, 6.5, 0.12);
     this.shouts.shout(THEME.clearStamp.text, 13, this.now, THEME.clearStamp.flavour, 'big party');
     if (core) {
-      const pay = Math.max(0, core.rules.balls - RULES.levelBalls) * RULES.unusedBallPay;
+      const pay = Math.max(0, core.rules.balls - core.rules.levelBalls) * RULES.unusedBallPay;
       this.tallyFrom = core.rules.score - pay;
-      this.shouts.tally([`UNUSED BALLS +${pay.toLocaleString('en-US')}`, `+${RULES.levelBalls} BALLS`]);
+      this.shouts.tally([`UNUSED BALLS +${pay.toLocaleString('en-US')}`, `+${core.rules.levelBalls} BALLS`]);
     }
     for (let i = 0; i < 6; i++) this.particles.burst({ at: { x: 0.8 + i * 1.7, y: 0.6, z: 0.7 }, count: 30, color: SPRINKLES[i % SPRINKLES.length]!,
       speed: 3, dir: { x: 0, y: -1, z: 0 }, spread: 0.9, shape: 'chip', spin: true, size: 0.15, gravity: -2.5, drag: 1.2, life: 2.6 });

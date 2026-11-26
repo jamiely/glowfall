@@ -1,9 +1,48 @@
 import { expect, it } from 'vitest';
 import { GameCore } from './game';
-import { AIM, FIELD, PHYSICS } from './config';
+import { AIM, FIELD, PHYSICS, RULES } from './config';
 import { LEVEL_COUNT, loadLevel, type Peg, type Power } from './levels';
 import { Rng } from './rng';
 import { Physics } from './sim/physics';
+
+it('fires a three-ball fan for one stock ball, or one ball in single mode', () => {
+  for (const volley of [true, false]) {
+    const g = new GameCore(42); g.volley = volley; g.press();
+    const stock = g.rules.balls;
+    expect(stock).toBe(volley ? RULES.volleyStartBalls : RULES.startBalls);
+    g.press();
+    expect(g.physics.balls).toHaveLength(volley ? 3 : 1);
+    expect(g.rules.balls).toBe(stock - 1);
+    expect(g.drainCues()).toEqual([{ type: 'fire' }]);
+    const angles = g.physics.balls.map(b => Math.atan2(b.vx, b.vy));
+    expect(angles[0]).toBe(g.angle);
+    if (volley) [-7, 7].forEach((d, i) => expect(angles[i + 1]).toBeCloseTo(g.angle + d * Math.PI / 180));
+    g.volley = !volley;
+    expect(g.rules.levelBalls).toBe(volley ? RULES.volleyLevelBalls : RULES.levelBalls);
+    expect(g.physics.balls).toHaveLength(volley ? 3 : 1);
+    g.physics.balls = []; g.step();
+    while (g.rules.phase === 'clearing') g.step();
+    g.press();
+    expect(g.physics.balls).toHaveLength(volley ? 1 : 3);
+  }
+});
+
+it('two catches pay twice but refund only one stock ball, and a bare volley refunds once', () => {
+  const g = new GameCore(42); g.press(); const stock = g.rules.balls; g.press();
+  for (const b of g.physics.balls.slice(0, 2)) { b.x = g.catcher; b.y = PHYSICS.catcherY - .01; b.vx = 0; b.vy = 5; }
+  g.step();
+  expect(g.physics.balls).toHaveLength(1);
+  expect(g.rules.phase).toBe('flight');
+  expect(g.rules.balls).toBe(stock);
+  expect(g.rules.shotBonus).toBe(2000);
+  expect(g.drainCues().filter(c => c.type === 'catch')).toHaveLength(2);
+  g.physics.balls = []; g.step();
+  expect(g.rules.balls).toBe(stock);
+  const bare = new GameCore(42); bare.press(); bare.press();
+  bare.physics.balls = []; bare.step(); bare.step();
+  expect(bare.rules.balls).toBe(stock);
+  expect(bare.drainCues().filter(c => c.type === 'stamp' && c.text === 'FREE BALL!')).toHaveLength(1);
+});
 
 const peg = (id: number, x: number, y: number, color: Peg['color'] = 'blue'): Peg => ({
   id, x, y, color, orangeCandidate: color === 'orange', radius: 0.18, lit: false, removed: false,
@@ -77,21 +116,29 @@ it('continue rebuilds physics on the fresh field, so restored pegs collide again
   expect(g.physics.pegs.some(p => p.removed)).toBe(false);
 });
 
-it('200 seeded shots across all 12 levels all drain or catch within 20 seconds', () => {
+it.each([false, true])('seeded soak across all 12 levels drains within 20 seconds (volley=%s)', volley => {
   const rng = new Rng(20261125);
   let maxDuration = 0;
   let catches = 0;
   let multiball = false, bigBall = false;
   const fired = new Set<string>();
-  for (let shot = 0; shot < 200; shot++) {
+  const shots = volley ? 40 : 200;
+  for (let shot = 0; shot < shots; shot++) {
     const g = new GameCore(shot + 1);
     g.press();
     g.rules.levelIndex = shot % LEVEL_COUNT;
     g.rules.level = loadLevel(g.rules.levelIndex, rng);
     g.physics = new Physics(g.rules.level.pegs);
-    g.rules.fire();
-    const angle = rng.range(-AIM.maxAngle, AIM.maxAngle);
-    g.physics.spawn(FIELD.launcherX, FIELD.launcherY, Math.sin(angle) * PHYSICS.fireSpeed, Math.cos(angle) * PHYSICS.fireSpeed);
+    if (volley) {
+      // Cover default volleys through the real coordinator, including per-ball watchdogs.
+      g.time = rng.range(0, 2 * AIM.sweepSeconds);
+      g.press();
+    } else {
+      // Retain the original 200-shot single-ball physics/power coverage.
+      g.rules.fire();
+      const angle = rng.range(-AIM.maxAngle, AIM.maxAngle);
+      g.physics.spawn(FIELD.launcherX, FIELD.launcherY, Math.sin(angle) * PHYSICS.fireSpeed, Math.cos(angle) * PHYSICS.fireSpeed);
+    }
     let elapsed = 0;
     while (g.rules.phase === 'flight' && elapsed < 20) {
       g.step();
@@ -109,5 +156,5 @@ it('200 seeded shots across all 12 levels all drain or catch within 20 seconds',
   for (const stamp of ['FIREBALL!', 'MAGNET!', 'STICKY!', 'BIG MOUTH!']) expect(fired.has(stamp), stamp).toBe(true);
   expect(multiball).toBe(true);
   expect(bigBall).toBe(true);
-  console.log(`seeded soak: 200/200 shots drained; max=${maxDuration.toFixed(3)}s; catches=${catches}; multiball=${multiball}; bigBall=${bigBall}; seed=20261125`);
+  console.log(`seeded soak: volley=${volley} ${shots}/${shots} shots drained; max=${maxDuration.toFixed(3)}s; catches=${catches}; multiball=${multiball}; bigBall=${bigBall}; seed=20261125`);
 }, 30_000);

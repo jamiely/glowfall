@@ -18,9 +18,9 @@ Mouse click and touch fire too, for the browser build. `F11` toggles fullscreen;
 ## Core loop
 
 1. **Aim.** The launcher at the top swings like a pendulum, from 80° left to 80° right of straight down, in about 2.4 s per sweep. It eases at both ends, so the extreme angles are easy to hit. A dotted guide shows the path up to the first peg it would hit; the guide shrinks with each level.
-2. **Fire.** Press Space and the ball leaves at the shown angle at a fixed speed. There is no power to charge, so one press is one decision: *when*.
+2. **Fire.** Press Space and a volley of three balls leaves at the shown angle and ±7° at a fixed speed, costing one stock ball. **V** toggles the saved `glowfall-volley` preference (default on); single mode launches one ball. Changes during flight affect the next launch. There is no power to charge, so one press is one decision: *when*.
 3. **Bounce.** The ball falls through the pegs. Each peg it touches lights up and scores. The button does nothing while the ball is in play; holding it shows a ×2 fast-forward on long rattles.
-4. **Clear.** When the ball leaves the bottom, every lit peg pops in sequence, a tally rolls up, and the launcher swings again.
+4. **Clear.** When all balls leave the bottom, every lit peg pops in sequence, a tally rolls up, and the launcher swings again.
 5. A moving **catcher** slides along the bottom. A ball that lands in it is a free ball.
 6. You win the level by clearing every orange peg. You lose the run when you run out of balls with orange pegs left.
 
@@ -64,7 +64,7 @@ Each power has one clear effect and needs no extra input.
 - **Style bonuses**, shown as floating labels:
   - long shot (a peg hit after a fall of over half the field): +2,500;
   - eight or more pegs in one shot: +1,000 per peg over seven;
-  - catcher catch: free ball plus 1,000.
+  - catcher catch: +1,000 per catch, but at most one free stock ball per shot (also for power multiball).
 - **Free ball** after a shot that scores 25,000 or more, at most once per shot.
 - **FREE BALL!** refund: a shot that touches nothing (no peg, brick or steel) gets its ball back, unless it was caught or in Overtime.
 - **Last orange:** time slows to 20% and the camera zooms in until the ball hits it. Then **Overtime** starts: five buckets open at the bottom, worth 10k, 25k, 100k, 25k and 10k, and the ball falls into one.
@@ -72,7 +72,8 @@ Each power has one clear effect and needs no extra input.
 
 ## Levels and progression
 
-- **One credit = one run.** A run starts with 10 balls, which carry over from level to level. Clearing a level adds 4 balls, and catcher catches and free balls add more.
+- **One credit = one run.** A volley run starts with 7 stock balls and adds 1 stock ball on level clear; a single run retains 10 starting balls and +4 per clear. The economy is latched at run start, so switching firing mode mid-run does not change its stock/reward schedule. Stock carries over, and catches and 25K shots add more. Every Overtime landing still pays, even within a volley.
+- **Balance probe:** the same carry-over sampled-angle bot (seeds 42/137) lost on level 8/8 in single mode. Untuned volley (10/+4) reached level 12 with 51/43 balls. A 7/+0 probe lost on level 10/5 but made level clears feel unrewarded. Of the rewarded variants, 7/+1 cleared level 12 with 12 balls for seed 42 and lost on level 7 for seed 137; 7/+2 cleared level 12 with 24/16 balls. Choose 7/+1 as the closer option to single-mode depth while keeping a clear reward. Seed 42 still carries through the full authored run: this remains an economy risk, not proof of matching depth for both seeds. All 12 independent levels clear from 7 stock for seeds 42, 137 and 2026. This is bot calibration, not human playtesting.
 - **Twelve hand-made levels**, in four acts of three. Each act adds one idea:
   - Act 1: still rows and rings, with the full guide.
   - Act 2: bricks and steel bumpers, with a shorter guide.
