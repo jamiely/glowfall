@@ -67,11 +67,11 @@ function drain(core: GameCore): number {
   return steps * PHYSICS.dt;
 }
 
-it('a sampled-angle bot clears each level with ten balls plus earned rewards, for three seeds', () => {
-  const started = performance.now();
+// One test per level keeps each under its timeout on slower CI runners.
+it.each(Array.from({ length: LEVEL_COUNT }, (_, level) => level))('a sampled-angle bot clears level %i (0-based) with ten balls plus earned rewards, for three seeds', level => {
   const stats = Array.from({ length: LEVEL_COUNT }, () => ({ shots: 0, minShots: Infinity, maxDuration: 0, pegs: 0, candidates: 0 }));
   for (const seed of [42, 137, 2026]) {
-    for (let level = 0; level < LEVEL_COUNT; level++) {
+    {
       // Independent ten-ball trials, not a proof of carry-over run balance.
       const core = new GameCore(seed);
       core.press();
@@ -111,9 +111,6 @@ it('a sampled-angle bot clears each level with ten balls plus earned rewards, fo
       expect(core.rules.orangesLeft).toBe(0);
     }
   }
-  for (const [index, stat] of stats.entries()) {
-    const average = stat.shots / 3;
-    console.log(`level ${index + 1}: pegs=${stat.pegs}, candidates=${stat.candidates}, average balls fired=${average.toFixed(2)}, max shot=${stat.maxDuration.toFixed(3)}s${stat.minShots <= 4 ? ' TOO EASY (<=4)' : ''}${average > 10 ? ' DIFFICULT (>10 shots; earned balls needed)' : ''}`);
-  }
-  console.log(`bot elapsed=${((performance.now() - started) / 1000).toFixed(2)}s`);
+  const stat = stats[level]!, average = stat.shots / 3;
+  console.log(`level ${level + 1}: pegs=${stat.pegs}, candidates=${stat.candidates}, average balls fired=${average.toFixed(2)}, max shot=${stat.maxDuration.toFixed(3)}s`);
 }, 60_000);

@@ -65,8 +65,8 @@ export class GameRules {
   }
   nextLevel() {
     if (this.phase !== 'level-clear') return;
-    if (this.levelIndex + 1 >= LEVEL_COUNT) { this.phase = 'complete'; return; }
-    this.levelIndex++;
+    // After the last level the run keeps going from Act 2 (level 4).
+    this.levelIndex = this.levelIndex + 1 >= LEVEL_COUNT ? 3 : this.levelIndex + 1;
     this.prepareLevel();
   }
   private resetShot() {

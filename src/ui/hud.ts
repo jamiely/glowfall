@@ -8,7 +8,7 @@ interface ArcadeView {
   continueSeconds: number | null; attract: AttractPage | null; now: number;
 }
 
-const number = (n: number) => n.toLocaleString('en-US').padStart(7, '0');
+const number = (n: number) => String(n).padStart(7, '0');
 
 export class Hud {
   readonly viewport: HTMLElement;

@@ -50,7 +50,7 @@ npm test
 npm run build
 ```
 
-Vitest runs in Node: maximum-speed peg-row collision, capsule/kinematic response, stuck-ball recovery, scoring/multiplier/free-ball/win/loss rules, powers, and all six level validators. The integrated seeded soak fires **200 shots** across all six levels (including multiball and big ball); every ball must leave or be caught within 20 seconds of simulation time. No wall-clock timers or rendering are needed by these tests.
+Vitest runs in Node: maximum-speed peg-row collision, capsule/kinematic response, stuck-ball recovery, scoring/multiplier/free-ball/win/loss rules, powers, the arcade state machines (initials, credits, continues, scores), and validators for all twelve levels, with moving pegs sampled over a minute. The integrated seeded soak fires **200 shots** (including multiball and big ball); every ball must leave or be caught within 20 seconds of simulation time. A sampled-angle bot must clear each of the twelve levels from ten balls plus earned rewards, for three seeds. That is per level, not proof that a full run's ball economy is balanced. No wall-clock timers or rendering are needed by these tests.
 
 To regenerate the two mid-shot documentation images against a running dev server:
 
@@ -88,7 +88,7 @@ The dependency versions follow Neon Reef. `npm audit` currently reports six mode
 - `src/rules/game.ts`: pure rules/state machine. Receives simulation time and RNG, never imports Three.js or reads wall-clock time.
 - `src/game.ts`: platform-independent coordinator; applies physical hits and powers, resolves shots, and emits presentation cues.
 - `src/rules/arcade.ts`: pure initials, credit, continue, top-ten and attract state machines; `src/attract.ts` drives a seeded demo through the real core.
-- `src/levels/*.json`, `src/levels/index.ts`: six authored row/ring/capsule layouts, orange candidate IDs, seeded colours, and bounds/overlap validation. IDs expand in row → ring → brick → steel order; `orangeSpots` explicitly marks eligible IDs.
+- `src/levels/*.json`, `src/levels/index.ts`: twelve authored layouts in four acts (rows and rings; bricks and steel; rotating rings and sliding rails; mixes), `updateLevelMotion` for moving pegs; after level 12 a run continues from level 4. Also orange candidate IDs, seeded colours, and bounds/overlap validation. IDs expand in row → ring → brick → steel order; `orangeSpots` explicitly marks eligible IDs.
 - `src/render/stage.ts`: orthographic Three.js, instanced pegs, bloom/output pass, launcher, predictive dotted guide, trails, hit sparks, ordered pops, floating scores and basic Overtime buckets.
 - `src/ui/hud.ts`, `src/style.css`: portrait top/bottom bands; centred landscape field with side panels.
 - `src/audio/sound.ts`: Web Audio synthesis: FM peg bells, steel clanks, power stingers, sweep ticks, catcher/free-ball/tally sounds and a layered lookahead music sequencer.

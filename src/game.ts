@@ -1,7 +1,7 @@
 import { catcherX, FIELD, launcherAngle, PHYSICS, RULES, VIEW } from './config';
 import { GameRules, type Effect } from './rules/game';
 import { Physics, type Ball } from './sim/physics';
-import type { Peg } from './levels';
+import { updateLevelMotion, type Peg } from './levels';
 
 export type Cue =
   | { type: 'hit' | 'pop'; peg: Peg; points: number }
@@ -62,6 +62,7 @@ export class GameCore {
   }
   step(dt = PHYSICS.dt) {
     this.time += dt;
+    updateLevelMotion(this.rules.level, this.time);
     if (this.rules.phase === 'flight') {
       for (const e of this.physics.step(dt, this.rules.overtime, this.catcher)) {
         if (e.type === 'hit') {
