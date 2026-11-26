@@ -71,6 +71,17 @@ describe('pure game rules', () => {
     h.hit(h.level.pegs.find(p => p.color === 'green')!.id);
     expect(h.hitOrder.length).toBeGreaterThan(1);
   });
+  it('continue restarts the same level from a full field with the given score and balls', () => {
+    const g = game();
+    for (const p of g.level.pegs.filter(p => p.color === 'orange').slice(0, 9)) g.hit(p.id);
+    g.balls = 0;
+    settle(g);
+    expect(g.phase).toBe('game-over');
+    g.continueRun(0, 5);
+    expect([g.phase, g.level.id, g.score, g.balls, g.multiplier]).toEqual(['aim', 1, 0, 5, 1]);
+    expect(g.level.pegs.filter(p => p.removed || p.lit)).toEqual([]);
+    expect(g.orangesLeft).toBe(g.orangeTotal);
+  });
   it('green emits multiball and big-ball powers only once', () => {
     const g = game();
     const green = g.level.pegs.find(p => p.color === 'green')!;

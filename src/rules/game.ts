@@ -48,10 +48,10 @@ export class GameRules {
   }
   continueRun(score: number, balls: number) {
     if (this.phase !== 'game-over') return;
+    // A continue replays the level it ended on from a full field: a fresh start, not the half-cleared leftovers.
+    this.prepareLevel();
     this.score = score;
     this.balls = balls;
-    this.resetShot();
-    this.phase = 'aim';
     this.notice = 'BACK IN THE GLOW';
   }
   private prepareLevel() {

@@ -138,5 +138,5 @@ All sound is synthesized with Web Audio, like Neon Reef's `SoundEngine`, so ther
   The prompt reads **INSERT CREDIT** when credits are 0, otherwise **PRESS ● TO START**. Any input leaves attract mode.
 - **Free play is the default:** the prompt reads **PRESS ● TO START**, and C does nothing beyond its JoyToKey hold-to-exit.
 - **Credit mode** (`?credits=1` in the browser, `--credits` in Electron): each press of C adds 1 credit, holding it adds only one, and starting a run costs 1 credit.
-- **Continue:** when a run ends, a 10 s countdown appears. A press (plus a credit in credit mode) gives 5 more balls on the same level. In credit mode the score carries over; in free play the finished score goes to the high-score table first, and the continued run restarts its score at 0, so the table stays fair.
+- **Continue:** when a run ends, a 10 s countdown appears. A press (plus a credit in credit mode) gives 5 more balls and restarts the same level from a full field. In credit mode the score carries over; in free play the finished score goes to the high-score table first, and the continued run restarts its score at 0, so the table stays fair.
 - Credits and high scores persist across restarts (localStorage).
