@@ -3,74 +3,165 @@ import { GameCore } from './game';
 import { SoundEngine } from './audio/sound';
 import { Stage } from './render/stage';
 import { Hud } from './ui/hud';
+import { AttractCycle, ButtonLatch, ContinueOffer, Credits, InitialsEntry, addHighScore, highScores, qualifies } from './rules/arcade';
+import { DemoPlayer } from './attract';
 
 export class Game {
   readonly core: GameCore;
   readonly sound = new SoundEngine();
   readonly hud: Hud;
   readonly stage: Stage;
-  private held = false;
+  readonly credits: Credits;
+  readonly attract = new AttractCycle(performance.now() / 1000);
+  scores = highScores(JSON.parse(localStorage.getItem('glowfall-scores') || '[]'));
+  initials: InitialsEntry | null = null;
+  offer: ContinueOffer | null = null;
+  private main = new ButtonLatch();
+  private keys = new Set<string>();
+  private demo: DemoPlayer | null = null;
+  private runFinished = false;
+  private afterRecord: (() => void) | null = null;
+  private finalScore = 0;
   private last = 0;
   private accumulator = 0;
 
   constructor(private root: HTMLElement, seed: number, debug = false) {
     this.core = new GameCore(seed);
+    this.credits = new Credits(new URLSearchParams(location.search).get('credits') === '1', Number(localStorage.getItem('glowfall-credits')));
     this.hud = new Hud(root);
     this.stage = new Stage(this.hud.viewport);
     this.layout();
     addEventListener('resize', () => this.layout());
-    this.hud.soundButton.addEventListener('click', e => { e.stopPropagation(); this.sound.unlock(); this.sound.toggleMute(); });
+    this.hud.soundButton.addEventListener('click', e => {
+      e.stopPropagation(); this.input(); this.sound.unlock(); this.sound.toggleMute();
+    });
     addEventListener('keydown', e => {
       if (e.code === 'Space') {
+        e.preventDefault(); this.down(e.repeat); return;
+      }
+      if (e.code === 'KeyC') {
+        if (!e.repeat && !this.keys.has(e.code)) this.input();
+        if (this.credits.down(e.repeat)) { this.saveCredits(); this.sound.unlock(); this.sound.freeBall(); }
+        this.keys.add(e.code); return;
+      }
+      if (e.repeat || this.keys.has(e.code)) return;
+      this.keys.add(e.code); this.input();
+      if (e.code.startsWith('Arrow')) {
         e.preventDefault();
-        if (!e.repeat) { this.held = true; this.press(); }
-      } else if (e.code === 'KeyC' && !e.repeat) {
-        // Free-play credit hook: deliberately no credits in this milestone.
-      } else if (e.code === 'F11') {
+        this.initials?.step(e.code === 'ArrowDown' || e.code === 'ArrowLeft' ? -1 : 1, this.now());
+      } else if (e.code === 'KeyM') { this.sound.unlock(); this.sound.toggleMute(); }
+      else if (e.code === 'F11') {
         e.preventDefault();
-        if (!e.repeat) {
-          if (document.fullscreenElement) void document.exitFullscreen();
-          else void root.requestFullscreen();
-        }
+        if (document.fullscreenElement) void document.exitFullscreen();
+        else void root.requestFullscreen();
       }
     });
-    addEventListener('keyup', e => { if (e.code === 'Space') this.held = false; });
+    addEventListener('keyup', e => {
+      this.keys.delete(e.code);
+      if (e.code === 'Space') this.up();
+      if (e.code === 'KeyC') this.credits.up();
+    });
     root.addEventListener('pointerdown', e => {
       if ((e.target as HTMLElement).closest('button')) return;
-      this.held = true; this.press();
+      this.down(false);
     });
-    addEventListener('pointerup', () => { this.held = false; });
-    addEventListener('pointercancel', () => { this.held = false; });
-    addEventListener('blur', () => { this.held = false; this.accumulator = 0; });
-    document.addEventListener('visibilitychange', () => { this.last = 0; this.accumulator = 0; this.held = false; });
+    addEventListener('pointerup', () => this.up());
+    addEventListener('pointercancel', () => this.up());
+    const release = () => { this.up(); this.keys.clear(); this.credits.up(); this.accumulator = 0; };
+    addEventListener('blur', release);
+    document.addEventListener('visibilitychange', () => { this.last = 0; release(); });
     if (debug) {
       const status = document.createElement('div'); status.className = 'debug-readout';
       status.textContent = `SEED ${seed} · 240 HZ · DEBUG`; root.append(status);
     }
     requestAnimationFrame(this.frame);
   }
-  private press() { this.sound.unlock(); this.core.press(); }
+  private now() { return performance.now() / 1000; }
+  private saveCredits() { localStorage.setItem('glowfall-credits', String(this.credits.balance)); }
+  private input() {
+    if (this.attract.page !== null) {
+      this.core.rules.phase = 'title'; this.demo = null; this.accumulator = 0;
+    }
+    this.attract.input(this.now());
+  }
+  private down(repeat: boolean) {
+    if (!this.main.down(repeat)) return;
+    this.input(); this.sound.unlock();
+    if (this.initials) { this.initials.down(this.now()); return; }
+    if (this.offer) {
+      const result = this.offer.accept(this.credits, this.now());
+      if (result) {
+        this.core.rules.continueRun(result.score, result.balls);
+        this.offer = null; this.runFinished = false; this.saveCredits();
+      }
+      return;
+    }
+    if (['title', 'game-over', 'complete'].includes(this.core.rules.phase)) {
+      if (!this.credits.spend()) return;
+      this.runFinished = false; this.saveCredits();
+    }
+    this.core.press();
+  }
+  private up() { this.initials?.up(this.now()); this.main.up(); }
+  private record(score: number, after: () => void) {
+    if (!qualifies(this.scores, score)) { after(); return; }
+    this.finalScore = score; this.initials = new InitialsEntry(this.now()); this.afterRecord = after;
+  }
+  private arcade(now: number) {
+    if (this.initials) {
+      this.initials.tick(now);
+      if (this.initials.done) {
+        this.scores = addHighScore(this.scores, { initials: this.initials.text, score: this.finalScore });
+        localStorage.setItem('glowfall-scores', JSON.stringify(this.scores));
+        this.initials = null;
+        const after = this.afterRecord; this.afterRecord = null; after?.();
+        this.attract.input(now);
+      }
+    }
+    if (['game-over', 'complete'].includes(this.core.rules.phase) && !this.runFinished) {
+      this.runFinished = true;
+      if (this.core.rules.phase === 'game-over') {
+        const offer = new ContinueOffer(this.core.rules.score, this.credits.enabled, now);
+        this.offer = offer;
+        if (offer.needsRecord) this.record(offer.score, () => offer.recorded(this.now()));
+      } else this.record(this.core.rules.score, () => {});
+    }
+    if (this.offer && !this.initials && this.offer.seconds(now) === 0) {
+      const offer = this.offer; this.offer = null;
+      if (offer.creditMode) this.record(offer.score, () => {});
+    }
+    const previous = this.attract.page;
+    this.attract.tick(now, !this.initials && !this.offer && ['title', 'game-over', 'complete'].includes(this.core.rules.phase));
+    if (this.attract.page !== previous) {
+      this.accumulator = 0;
+      this.demo = this.attract.page === 'demo' ? new DemoPlayer() : null;
+    }
+  }
   private layout() { this.root.dataset.layout = innerHeight > innerWidth ? 'portrait' : 'landscape'; }
   private frame = (ms: number) => {
     const now = ms / 1000;
     const elapsed = this.last ? Math.min(0.1, now - this.last) : 0;
     this.last = now;
     if (!document.hidden) {
-      const fast = this.held && this.core.rules.phase === 'flight';
-      this.accumulator += elapsed * this.core.timeScale * (fast ? 2 : 1);
+      this.arcade(now);
+      const core = this.demo?.core ?? this.core;
+      const fast = this.main.held && core.rules.phase === 'flight' && !this.demo;
+      this.accumulator += elapsed * core.timeScale * (fast ? 2 : 1);
       let steps = 0;
       while (this.accumulator >= PHYSICS.dt && steps++ < 48) {
-        this.core.step(); this.accumulator -= PHYSICS.dt;
+        this.demo?.update(PHYSICS.dt); core.step(); this.accumulator -= PHYSICS.dt;
       }
-      for (const cue of this.core.drainCues()) {
+      for (const cue of core.drainCues()) {
         this.stage.cue(cue);
-        if (cue.type === 'fire') this.sound.fire();
-        else if (cue.type === 'hit') this.sound.hit();
-        else if (cue.type === 'pop') this.sound.pop();
-        else if (cue.type === 'clear') this.sound.clear();
+        if (!this.demo) this.sound.cue(cue);
       }
-      this.stage.render(this.core, now);
-      this.hud.update(this.core, this.sound, fast);
+      this.sound.update(core, !this.attract.page && !this.initials && !['title', 'game-over', 'complete'].includes(core.rules.phase));
+      this.stage.render(core, now);
+      this.hud.update(core, this.sound, fast, {
+        credits: this.credits, scores: this.scores, initials: this.initials,
+        continueSeconds: this.offer && !this.initials ? this.offer.seconds(now) : null,
+        attract: this.attract.page, now,
+      });
     }
     requestAnimationFrame(this.frame);
   };

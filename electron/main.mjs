@@ -106,7 +106,9 @@ async function createWindow() {
     app.exit(1);
   });
   const smokeRun = smoke ? (await import("./smoke.mjs")).prepareSmoke(win, projectRoot) : null;
-  await win.loadURL(devUrl ?? `${origin}/index.html`);
+  const rendererUrl = new URL(devUrl ?? `${origin}/index.html`);
+  if (process.argv.includes('--credits')) rendererUrl.searchParams.set('credits', '1');
+  await win.loadURL(rendererUrl.href);
   if (smokeRun) {
     await smokeRun();
   } else {

@@ -1,5 +1,12 @@
 import type { GameCore } from '../game';
 import type { SoundEngine } from '../audio/sound';
+import { LEVEL_COUNT } from '../levels';
+import type { AttractPage, Credits, HighScore, InitialsEntry } from '../rules/arcade';
+
+interface ArcadeView {
+  credits: Credits; scores: HighScore[]; initials: InitialsEntry | null;
+  continueSeconds: number | null; attract: AttractPage | null; now: number;
+}
 
 const number = (n: number) => n.toLocaleString('en-US').padStart(7, '0');
 
@@ -18,15 +25,19 @@ export class Hud {
   private overlay: HTMLElement;
   private speed: HTMLElement;
   private lastMultiplier = 1;
-  private best = 0;
+  private displayed = 0;
+  private lastTime = 0;
+  private lastTally = 0;
+  private creditLabel: HTMLElement;
+  private extra: HTMLElement;
 
   constructor(root: HTMLElement) {
     root.innerHTML = `
       <header class="hud-top">
         <div class="brand"><span class="brand-mark">◉</span> GLOWFALL <span class="edition">VOL. 01</span></div>
         <div class="scoreboard"><div class="score-block"><span class="eyebrow">SCORE</span><strong id="score">0000000</strong></div>
-          <div class="hi-block"><span class="eyebrow">SESSION HI</span><strong id="high">0000000</strong></div></div>
-        <div class="metadata"><div><span class="eyebrow">LEVEL</span><strong id="level">01 / 06</strong></div>
+          <div class="hi-block"><span class="eyebrow">HI SCORE</span><strong id="high">0000000</strong></div></div>
+        <div class="metadata"><div><span class="eyebrow">LEVEL</span><strong id="level">01 / ${LEVEL_COUNT}</strong></div>
           <div><span class="eyebrow">MULTIPLIER</span><strong id="multiplier">×1</strong></div>
           <div><span class="eyebrow">BALLS</span><strong id="balls">● 10</strong></div></div>
         <div class="side-note">TIME YOUR SHOT.<br>LIGHT THE ORANGE.<br>LET IT FALL.</div>
@@ -34,13 +45,13 @@ export class Hud {
       <main class="arena"><div id="viewport" aria-label="Glowfall peg field">
         <div id="speed" hidden>HOLDING · ×2</div>
         <div id="overlay" class="overlay"><div class="overlay-card"><div class="eyebrow">A ONE-BUTTON ARCADE</div>
-          <h1>GLOW<span>FALL</span></h1><p>One shot. A thousand possibilities.</p><div class="overlay-action">PRESS SPACE TO START</div></div></div>
+          <h1>GLOW<span>FALL</span></h1><p>One shot. A thousand possibilities.</p><div id="arcade-extra"></div><div class="overlay-action">PRESS SPACE TO START</div></div></div>
       </div></main>
       <footer class="hud-bottom"><div class="target-heading"><span class="eyebrow">ORANGE TARGETS</span><strong id="orange">0 / 25</strong></div>
         <div class="orange-meter">${'<i></i>'.repeat(25)}</div>
         <div class="legend"><span class="blue">●</span> LIGHT · <span class="amber">●</span> CLEAR · <span class="lime">●</span> POWER</div>
         <div class="status"><strong id="prompt">PRESS SPACE TO START</strong><span id="subtitle">FREE PLAY · NO CREDITS NEEDED</span></div>
-        <div class="utility"><span>FREE PLAY</span><button id="sound" type="button">SOUND ON</button></div>
+        <div class="utility"><span id="credits">FREE PLAY</span><button id="sound" type="button">SOUND ON</button></div>
       </footer>`;
     const get = (id: string) => root.querySelector<HTMLElement>(`#${id}`)!;
     this.viewport = get('viewport'); this.soundButton = get('sound') as HTMLButtonElement;
@@ -48,16 +59,24 @@ export class Hud {
     this.multiplier = get('multiplier'); this.balls = get('balls'); this.orange = get('orange');
     this.prompt = get('prompt'); this.subtitle = get('subtitle'); this.overlay = get('overlay'); this.speed = get('speed');
     this.segments = [...root.querySelectorAll<HTMLElement>('.orange-meter i')];
+    this.creditLabel = get('credits'); this.extra = get('arcade-extra');
   }
-  update(core: GameCore, sound: SoundEngine, fastForward: boolean) {
+  update(core: GameCore, sound: SoundEngine, fastForward: boolean, arcade: ArcadeView) {
     const g = core.rules;
+    const dt = Math.min(0.1, arcade.now - this.lastTime); this.lastTime = arcade.now;
     const liveScore = g.score + (g.phase === 'flight' ? g.shotScore : 0);
-    this.best = Math.max(this.best, liveScore);
-    this.score.textContent = number(liveScore); this.high.textContent = number(this.best);
-    this.level.textContent = `${String(g.level.id).padStart(2, '0')} / 06`;
+    if (liveScore < this.displayed) this.displayed = liveScore;
+    this.displayed = Math.min(liveScore, this.displayed + Math.max(100, (liveScore - this.displayed) * dt * 5));
+    if (liveScore - this.displayed < 10) this.displayed = liveScore;
+    if (liveScore !== this.displayed && arcade.now - this.lastTally > 0.06 && !arcade.attract) { sound.tally(); this.lastTally = arcade.now; }
+    this.score.textContent = number(Math.floor(this.displayed)); this.high.textContent = number(arcade.scores[0]?.score ?? 0);
+    this.level.textContent = `${String(g.level.id).padStart(2, '0')} / ${LEVEL_COUNT}`;
     this.multiplier.textContent = `×${g.multiplier}`;
     if (g.multiplier !== this.lastMultiplier) {
       this.multiplier.animate([{ transform: 'scale(1.5)', color: '#fff' }, { transform: 'scale(1)', color: '#ffc36c' }], { duration: 500 });
+      this.orange.parentElement!.parentElement!.querySelector('.orange-meter')!.animate([
+        { filter: 'brightness(3)', transform: 'scaleY(1.3)' }, { filter: 'brightness(1)', transform: 'scaleY(1)' },
+      ], { duration: 650 });
       this.lastMultiplier = g.multiplier;
     }
     this.balls.textContent = `● ${String(g.balls).padStart(2, '0')}`;
@@ -67,22 +86,43 @@ export class Hud {
     const prompts = {
       title: 'PRESS SPACE TO START', aim: 'PRESS SPACE TO FIRE', flight: g.overtime ? 'OVERTIME' : 'LET IT FALL',
       clearing: `SHOT +${g.shotScore.toLocaleString('en-US')}`, 'level-clear': 'LEVEL CLEAR · PRESS SPACE',
-      'game-over': 'RUN OVER · PRESS SPACE', complete: 'SIX LEVELS CLEARED · PRESS SPACE',
+      'game-over': 'RUN OVER · PRESS SPACE', complete: 'ALL LEVELS CLEARED · PRESS SPACE',
     };
     this.prompt.textContent = prompts[g.phase];
     this.subtitle.textContent = g.phase === 'flight' ? 'HOLD SPACE TO FAST-FORWARD' :
       g.notice || `${g.level.name.toUpperCase()} · ${g.level.power.toUpperCase()}`;
     this.speed.hidden = !fastForward || g.phase !== 'flight';
     this.soundButton.textContent = sound.muted ? 'SOUND OFF' : 'SOUND ON';
-    const banner = ['title', 'level-clear', 'game-over', 'complete'].includes(g.phase);
+    const startPrompt = arcade.credits.canStart ? 'PRESS SPACE TO START' : 'INSERT CREDIT';
+    this.creditLabel.textContent = arcade.credits.enabled ? `CREDITS ${arcade.credits.balance}` : 'FREE PLAY';
+    if (g.phase === 'title' || g.phase === 'game-over' || arcade.attract) this.prompt.textContent = startPrompt;
+    if (arcade.attract === 'demo') { this.prompt.textContent = 'DEMO · ' + startPrompt; this.subtitle.textContent = 'A SEEDED ONE-BUTTON RUN'; }
+    if (arcade.continueSeconds !== null) this.prompt.textContent = `CONTINUE? ${arcade.continueSeconds} · ${arcade.credits.canStart ? 'PRESS SPACE' : 'INSERT CREDIT'}`;
+    if (arcade.initials) this.prompt.textContent = 'TAP TO CHANGE · HOLD TO LOCK';
+    const banner = arcade.attract !== 'demo' && (['title', 'level-clear', 'game-over', 'complete'].includes(g.phase) || !!arcade.initials || !!arcade.attract);
     this.overlay.hidden = !banner;
     if (banner) {
-      const title = g.phase === 'title' ? 'GLOW<span>FALL</span>' : g.phase === 'level-clear' ? 'FIELD<span>CLEARED</span>' : g.phase === 'complete' ? 'ACT II<span>COMPLETE</span>' : 'BEAUTIFUL<span>FALL</span>';
+      this.overlay.dataset.kind = g.phase;
+      const title = arcade.initials ? 'HIGH<span>SCORE</span>' : arcade.attract === 'scores' ? 'HALL OF<span>GLOW</span>' : arcade.attract === 'how' ? 'HOW TO<span>PLAY</span>' : g.phase === 'title' || arcade.attract === 'title' ? 'GLOW<span>FALL</span>' : g.phase === 'level-clear' ? 'FIELD<span>CLEARED</span>' : g.phase === 'complete' ? 'ALL ACTS<span>COMPLETE</span>' : 'BEAUTIFUL<span>FALL</span>';
       const heading = this.overlay.querySelector('h1')!;
       if (heading.innerHTML !== title) heading.innerHTML = title;
       this.overlay.querySelector('p')!.textContent = g.phase === 'title' ? 'Time your shot. Light every orange.' :
         g.phase === 'level-clear' ? g.notice : `FINAL SCORE ${g.score.toLocaleString('en-US')}`;
-      this.overlay.querySelector('.overlay-action')!.textContent = g.phase === 'level-clear' ? 'PRESS SPACE TO CONTINUE' : 'PRESS SPACE TO START';
+      let extra = '';
+      if (arcade.initials) {
+        const entry = arcade.initials;
+        extra = `<div class="initials" aria-label="Initials ${entry.text}">${[...entry.text].map((letter, i) => `<div class="initial ${i < entry.index ? 'locked' : i === entry.index ? 'current' : ''}">${letter}<i style="transform:scaleX(${i < entry.index ? 1 : i === entry.index ? entry.progress(arcade.now) : 0})"></i></div>`).join('')}</div>`;
+        this.overlay.querySelector('p')!.textContent = 'Tap to change a letter. Hold 0.6 s to lock.\nAfter 10 s idle, initials save as shown.';
+      } else if (arcade.attract === 'scores') {
+        extra = `<ol class="high-scores">${arcade.scores.map(s => `<li><span>${s.initials}</span><strong>${number(s.score)}</strong></li>`).join('') || '<li>YOUR NAME COULD BE HERE</li>'}</ol>`;
+        this.overlay.querySelector('p')!.textContent = 'THE TOP TEN · SAVED ON THIS CABINET';
+      } else if (arcade.attract === 'how') {
+        extra = '<div class="instructions">01 · PRESS WHEN THE ARROW POINTS WHERE YOU WANT<br>02 · LIGHT EVERY ORANGE TARGET<br>03 · CATCH THE BALL FOR ANOTHER SHOT</div>';
+        this.overlay.querySelector('p')!.textContent = 'One button. Timing is everything.';
+      }
+      if (this.extra.innerHTML !== extra) this.extra.innerHTML = extra;
+      this.overlay.querySelector('.overlay-action')!.textContent = arcade.initials ? 'TAP · CHANGE / HOLD · LOCK' : arcade.continueSeconds !== null ? `CONTINUE ${arcade.continueSeconds} · ${arcade.credits.canStart ? 'PRESS SPACE' : 'INSERT CREDIT'}` : g.phase === 'level-clear' && !arcade.attract ? 'PRESS SPACE TO CONTINUE' : startPrompt;
+      if (arcade.attract === 'title') this.overlay.querySelector('p')!.textContent = 'Time your shot. Light every orange.';
     }
   }
 }

@@ -40,6 +40,9 @@ export class Stage {
   private dummy = new THREE.Object3D();
   private color = new THREE.Color();
   private lastTime = 0;
+  private shake = 0;
+  private fireworks = 0;
+  private nextFirework = 0;
   private observer: ResizeObserver;
 
   constructor(private root: HTMLElement) {
@@ -104,10 +107,10 @@ export class Stage {
     this.line([[-PHYSICS.catcherWidth / 2, -0.17], [-0.68, 0.15], [0.68, 0.15], [PHYSICS.catcherWidth / 2, -0.17]], 0x75f5da, this.catcher);
     this.line([[-0.6, 0.23], [0.6, 0.23]], 0x24584f, this.catcher);
   }
-  private instance(mesh: THREE.InstancedMesh, index: number, x: number, y: number, radius: number, color: number, z = 0) {
+  private instance(mesh: THREE.InstancedMesh, index: number, x: number, y: number, radius: number, color: number, z = 0, squash = 0) {
     this.dummy.position.set(x, -y, z);
     this.dummy.rotation.set(0, 0, 0);
-    this.dummy.scale.setScalar(radius);
+    this.dummy.scale.set(radius * (1 + squash * 0.4), radius * (1 - squash * 0.3), radius);
     this.dummy.updateMatrix();
     mesh.setMatrixAt(index, this.dummy.matrix);
     mesh.setColorAt(index, this.color.setHex(color));
@@ -137,15 +140,25 @@ export class Stage {
     if (cue.type === 'hit' || cue.type === 'pop') {
       const p = cue.peg, x = (p.x + (p.x2 ?? p.x)) / 2, y = (p.y + (p.y2 ?? p.y)) / 2;
       this.flash.set(p.id, 1);
-      if (cue.type === 'hit') this.label(x, y, `+${cue.points}`, 'points');
-      for (let i = 0; i < 7; i++) {
-        const a = i * Math.PI * 2 / 7;
-        const mesh = new THREE.Mesh(circle, material(COLORS[p.color]));
-        mesh.position.set(x, -y, 0.5); mesh.scale.setScalar(0.025); this.scene.add(mesh);
-        this.sparks.push({ mesh, vx: Math.cos(a) * 1.2, vy: Math.sin(a) * 1.2, life: 0.45 });
-      }
+      if (cue.points) this.label(x, y, `+${cue.points}`, 'points');
+      const special = p.color === 'purple' || p.color === 'green';
+      this.burst(x, y, COLORS[p.color], special ? 22 : 7, special ? 2.6 : 1.2);
     } else if (cue.type === 'label') this.label(cue.x, cue.y, cue.text, 'bonus');
-    else if (cue.type === 'clear') this.label(5, 5.5, 'LEVEL CLEAR', 'celebrate');
+    else if (cue.type === 'clear') {
+      this.shake = 0.14; this.fireworks = 2.5; this.nextFirework = 0;
+      this.label(5, 3.5, 'LEVEL CLEAR', 'celebrate');
+    } else if (cue.type === 'overtime') {
+      this.shake = 0.12; this.label(5, 8, 'OVERTIME', 'celebrate');
+      this.burst(5, 11.7, 0xffce79, 35, 4);
+    } else if (cue.type === 'free-ball') { this.shake = 0.08; this.burst(5, 10.5, 0x95e4ce, 25, 3); }
+  }
+  private burst(x: number, y: number, color: number, count: number, speed: number) {
+    for (let i = 0; i < count; i++) {
+      const a = i * Math.PI * 2 / count;
+      const mesh = new THREE.Mesh(circle, material(color));
+      mesh.position.set(x, -y, 0.5); mesh.scale.setScalar(0.04); this.scene.add(mesh);
+      this.sparks.push({ mesh, vx: Math.cos(a) * speed, vy: Math.sin(a) * speed, life: 0.75 });
+    }
   }
   private label(x: number, y: number, text: string, style: string) {
     const el = document.createElement('div'); el.className = `float ${style}`; el.textContent = text;
@@ -179,6 +192,7 @@ export class Stage {
     if (this.pegLevel !== state.level.pegs) {
       this.pegLevel = state.level.pegs; this.buildBricks(state.level.pegs);
       this.trails.clear(); this.flash.clear(); this.guideAngle = 100;
+      this.fireworks = 0; this.shake = 0;
       for (const label of this.labels) label.el.remove();
       this.labels = [];
       for (const spark of this.sparks) { this.scene.remove(spark.mesh); (spark.mesh.material as THREE.Material).dispose(); }
@@ -190,9 +204,9 @@ export class Stage {
       const flash = this.flash.get(p.id) ?? 0;
       const pulse = p.color === 'purple' ? 1 + Math.sin(realTime * 4) * 0.06 : 1;
       const r = p.radius * pulse * (1 + flash * 0.2);
-      const color = p.lit ? 0xffedcc : COLORS[p.color];
-      this.instance(this.pegs, count, p.x, p.y, r * 0.7, color, 0.1);
-      this.instance(this.rims, count, p.x, p.y, r, COLORS[p.color], 0.08);
+      const color = flash > 0.65 ? 0xffffff : p.lit ? 0xffedcc : COLORS[p.color];
+      this.instance(this.pegs, count, p.x, p.y, r * 0.7, color, 0.1, flash);
+      this.instance(this.rims, count, p.x, p.y, r, flash > 0.65 ? 0xffffff : COLORS[p.color], 0.08, flash);
       count++;
     }
     this.pegs.count = this.rims.count = count;
@@ -200,7 +214,9 @@ export class Stage {
     for (const object of this.bricks.children) {
       const mesh = object as THREE.Mesh<THREE.ShapeGeometry, THREE.MeshBasicMaterial>;
       const p = state.level.pegs.find(p => p.id === mesh.userData.pegId)!;
-      mesh.visible = !p.removed; mesh.material.color.setHex(p.lit ? 0xffedcc : COLORS[p.color]);
+      const flash = this.flash.get(p.id) ?? 0;
+      mesh.visible = !p.removed; mesh.material.color.setHex(flash > 0.65 ? 0xffffff : p.lit ? 0xffedcc : COLORS[p.color]);
+      mesh.scale.set(1 + flash * 0.2, 1 - flash * 0.3, 1);
     }
     this.launcher.rotation.z = core.angle;
     this.launcher.visible = state.phase !== 'flight' && state.phase !== 'clearing';
@@ -226,13 +242,25 @@ export class Stage {
     this.trail.count = trailCount; this.trail.instanceMatrix.needsUpdate = true;
     if (this.trail.instanceColor) this.trail.instanceColor.needsUpdate = true;
     for (const [id, value] of this.flash) this.flash.set(id, Math.max(0, value - dt * 4));
+    if (this.fireworks > 0) {
+      this.fireworks -= dt; this.nextFirework -= dt;
+      if (this.nextFirework <= 0) {
+        const n = Math.floor(this.fireworks * 10);
+        this.burst(1.5 + (n * 2.3 % 7), 2 + (n * 1.7 % 7), [0xffbe69, 0xc27aff, 0x9ffb64][n % 3]!, 28, 3);
+        this.nextFirework = 0.18;
+      }
+    }
     this.sparks = this.sparks.filter(s => {
       s.life -= dt;
       if (s.life <= 0) { this.scene.remove(s.mesh); (s.mesh.material as THREE.Material).dispose(); return false; }
-      s.mesh.position.x += s.vx * dt; s.mesh.position.y -= s.vy * dt; s.mesh.scale.setScalar(0.025 * s.life / 0.45); return true;
+      s.mesh.position.x += s.vx * dt; s.mesh.position.y -= s.vy * dt; s.mesh.scale.setScalar(0.04 * s.life / 0.75); return true;
     });
-    const zoom = core.lastApproach ? 1.07 : 1;
-    this.camera.zoom += (zoom - this.camera.zoom) * Math.min(1, dt * 6); this.camera.updateProjectionMatrix();
+    const zoom = core.lastApproach ? 1.14 : 1;
+    this.shake = Math.max(0, this.shake - dt * 0.3);
+    this.camera.position.x = 5 + Math.sin(realTime * 71) * this.shake;
+    this.camera.position.y = -6.5 + Math.cos(realTime * 83) * this.shake * 0.6;
+    this.camera.zoom += (zoom - this.camera.zoom) * Math.min(1, dt * 6);
+    this.camera.updateMatrixWorld(); this.camera.updateProjectionMatrix();
     this.labels = this.labels.filter(label => {
       label.life -= dt;
       if (label.life <= 0) { label.el.remove(); return false; }

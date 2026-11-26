@@ -46,6 +46,14 @@ export class GameRules {
     this.shotNumber = 0;
     this.prepareLevel();
   }
+  continueRun(score: number, balls: number) {
+    if (this.phase !== 'game-over') return;
+    this.score = score;
+    this.balls = balls;
+    this.resetShot();
+    this.phase = 'aim';
+    this.notice = 'BACK IN THE GLOW';
+  }
   private prepareLevel() {
     this.level = loadLevel(this.levelIndex, this.rng);
     this.orangeCleared = 0;

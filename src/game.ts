@@ -6,7 +6,7 @@ import type { Peg } from './levels';
 export type Cue =
   | { type: 'hit' | 'pop'; peg: Peg; points: number }
   | { type: 'label'; x: number; y: number; text: string }
-  | { type: 'fire' | 'clear' };
+  | { type: 'fire' | 'clear' | 'steel' | 'overtime' | 'catch' | 'free-ball' };
 
 /** Platform-independent coordinator, shared by the browser and headless soak test. */
 export class GameCore {
@@ -45,6 +45,8 @@ export class GameCore {
   private effects(effects: Effect[], ball?: Ball) {
     for (const e of effects) {
       if (e.type === 'bonus') {
+        if (e.text.includes('CATCH')) this.cues.push({ type: 'catch' });
+        if (e.text.includes('FREE BALL')) this.cues.push({ type: 'free-ball' });
         this.cues.push({ type: 'label', x: ball?.x ?? 5, y: ball?.y ?? 6,
           text: `${e.text}${e.points ? ` +${e.points.toLocaleString('en-US')}` : ''}` });
       } else if (e.power === 'multiball' && ball) {
@@ -65,7 +67,10 @@ export class GameCore {
         if (e.type === 'hit') {
           const ball = this.physics.balls.find(b => b.id === e.ballId);
           const before = new Set(this.rules.hitOrder);
+          const overtime = this.rules.overtime;
+          if (this.rules.level.pegs.find(p => p.id === e.pegId)?.color === 'steel') this.cues.push({ type: 'steel' });
           this.effects(this.rules.hit(e.pegId), ball);
+          if (!overtime && this.rules.overtime) this.cues.push({ type: 'overtime' });
           for (const id of this.rules.hitOrder) if (!before.has(id)) {
             const peg = this.rules.level.pegs.find(p => p.id === id)!;
             this.cues.push({ type: 'hit', peg, points: this.rules.multiplier * RULES.points[peg.color] });
@@ -83,7 +88,7 @@ export class GameCore {
       if (!this.physics.balls.length) this.effects(this.rules.endShot());
     }
     const oldPhase = this.rules.phase;
-    for (const peg of this.rules.tick(dt)) this.cues.push({ type: 'pop', peg, points: 0 });
+    for (const peg of this.rules.tick(dt)) this.cues.push({ type: 'pop', peg, points: RULES.points[peg.color] * this.rules.multiplier });
     if (oldPhase === 'clearing' && this.rules.phase === 'level-clear') this.cues.push({ type: 'clear' });
   }
   drainCues() { return this.cues.splice(0); }

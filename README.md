@@ -21,18 +21,26 @@ The root `index.html` is the Vite source entry, not the standalone build. `?seed
 
 ## Play
 
-- **Space**, click, or touch: start from the title, fire during aim, advance a level-clear banner, or restart after a run.
+- **Space**, click, or touch: start from the title (or attract), fire during aim, advance a level-clear banner, or accept a continue.
 - The launcher swings ±80° from straight down, easing at each end. Press when it points where you want. No charging or steering.
 - **Hold Space** during flight for ×2 fast-forward. Auto-repeated keydowns never fire another ball.
-- **C:** reserved credit input; intentionally does nothing in free play. A JoyToKey hold-to-exit mapping belongs outside the game.
+- **C:** adds one credit per press in credit mode; ignored in free play. Held/repeated inputs, including JoyToKey repeats without the browser repeat flag, never add extra credits. A JoyToKey hold-to-exit mapping belongs outside the game.
 - **F11:** toggle fullscreen. Desktop **`--fullscreen`** starts fullscreen; desktop **Escape** quits. In the browser, Escape leaves browser fullscreen.
-- **SOUND ON/OFF:** mute is remembered. Audio unlocks on the first input.
+- **M** or **SOUND ON/OFF:** mute is remembered. Audio unlocks on the first input. Synthesized music adds layers at ×5 and ×10; the last orange gets a drum roll and Overtime a finale.
 
 Start with 10 balls. Blue pegs pay 10, orange 100, purple 500. The purple relocates each shot. Orange tiers increase the multiplier at 10/15/19/22 to ×2/×3/×5/×10. Lit pegs pop in hit order when the shot ends. Long falls, peg streaks and catches award style bonuses. A 25,000-point shot awards one free ball; each catcher catch awards another.
 
 Two green pegs activate the level's power: multiball, big ball, a three-shot extended guide, or shockwave. On the last orange approach, time slows to 20%; lighting it opens five Overtime buckets (10k / 25k / 100k / 25k / 10k). Clearing a level pays 10,000 per unused ball **without consuming those balls**, then adds three.
 
-This playable-core build contains levels 1–6 (Acts I–II), ending at an Act II completion screen. Session HI is deliberately session-only. Attract/demo, persistent top-ten initials, credit mode, continue, music, levels 7–12 and elaborate Overtime presentation are not implemented.
+### Cabinet modes and scores
+
+Free play is the default. Add `?credits=1` in the browser or launch Electron with `--credits` to require credits. **C** adds a credit, each start/continue costs one, and zero credits shows **INSERT CREDIT**. Credits persist on this browser/cabinet.
+
+After 30 seconds idle on title or game-over, attract cycles title → a seeded bot playing the real game → the high-score table → HOW TO PLAY. Any input returns to title; **Space/click/touch starts immediately** (if a credit is available). Demo scores are never saved.
+
+The top ten scores persist locally. Qualifying runs enter three initials: **tap Space/click/touch to advance A–Z; hold for 0.6 seconds to lock**, with a visible hold-progress bar. Each hold locks only one letter until release. Arrow keys also step the current letter (up/right forward, down/left backward). After ten seconds idle, the remaining letters save as shown.
+
+A run ending opens a **ten-second continue** offer for five balls on the same field. In credit mode a continue keeps the score; the score is submitted only when the offer expires. In free play the finished score is banked first (including initials if it qualifies), then the ten-second offer starts; accepting resets the continued score to zero. This keeps free-play high scores fair.
 
 ## Test
 
@@ -78,11 +86,12 @@ The dependency versions follow Neon Reef. `npm audit` currently reports six mode
 - `src/config.ts`, `src/rng.ts`: tunables and Neon Reef's mulberry32 seeded PRNG.
 - `src/sim/physics.ts`: custom 2D circles/capsules, walls, steel, kinematic velocities, catcher and exits. Fixed 1/240 s step; adaptive microsteps bound relative travel to half the smallest collider radius. No ball/ball contacts. Lit supports pop after 1.5 s near rest; after 3 s the ball ignores pegs and drops.
 - `src/rules/game.ts`: pure rules/state machine. Receives simulation time and RNG, never imports Three.js or reads wall-clock time.
-- `src/game.ts`: platform-independent coordinator; applies physical hits and powers, resolves shots, and emits presentation cues. This is the integration point for later demo/credit/score adapters.
+- `src/game.ts`: platform-independent coordinator; applies physical hits and powers, resolves shots, and emits presentation cues.
+- `src/rules/arcade.ts`: pure initials, credit, continue, top-ten and attract state machines; `src/attract.ts` drives a seeded demo through the real core.
 - `src/levels/*.json`, `src/levels/index.ts`: six authored row/ring/capsule layouts, orange candidate IDs, seeded colours, and bounds/overlap validation. IDs expand in row → ring → brick → steel order; `orangeSpots` explicitly marks eligible IDs.
 - `src/render/stage.ts`: orthographic Three.js, instanced pegs, bloom/output pass, launcher, predictive dotted guide, trails, hit sparks, ordered pops, floating scores and basic Overtime buckets.
 - `src/ui/hud.ts`, `src/style.css`: portrait top/bottom bands; centred landscape field with side panels.
-- `src/audio/sound.ts`: small extensible Web Audio `SoundEngine`: rising pentatonic FM peg blips, fire, pop and clear. No music.
+- `src/audio/sound.ts`: Web Audio synthesis: FM peg bells, steel clanks, power stingers, sweep ticks, catcher/free-ball/tally sounds and a layered lookahead music sequencer.
 - `src/app.ts`, `src/main.ts`: fixed-step accumulator, one-button input, fast-forward, layout and browser bootstrap. Hidden tabs pause rather than accumulate simulation debt.
 - `electron/`, `scripts/`, `.github/workflows/`: offline desktop shell, smoke/dev/capture tooling and Windows releases.
 
