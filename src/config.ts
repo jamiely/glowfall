@@ -12,7 +12,7 @@ export const PHYSICS = {
   wallRestitution: 0.8,
   /** Stall: a ball staying within this radius for earlyPopSeconds/dropSeconds without lighting a peg is stuck. */
   stallRadius: 0.5,
-  /** Idle: no peg lit and no new depth record of this much for idleSeconds forces the drop (pops at idleSeconds - 1.5). */
+  /** Idle: no peg lit and no step this far outside the area visited so far, for idleSeconds, forces the drop (pops 1.5 s earlier). */
   idleProgress: 0.25,
   idleSeconds: 7,
   earlyPopSeconds: 1.5,

@@ -5,8 +5,8 @@ export interface Ball {
   id: number; x: number; y: number; vx: number; vy: number; radius: number;
   /** Seconds the ball has stayed within `stallRadius` of `anchor` without lighting a peg: resting in a cradle. */
   stallTime: number; anchorX: number; anchorY: number;
-  /** Seconds without lighting a peg or reaching a new depth: circling a moving ring or a bounce loop. */
-  idleTime: number; deepest: number; dropping: boolean;
+  /** Seconds without lighting a peg or leaving the box visited so far: circling a moving ring or a bounce loop. */
+  idleTime: number; box: { minX: number; maxX: number; minY: number; maxY: number }; dropping: boolean;
   contacts: Set<number>;
 }
 export type SimEvent =
@@ -24,7 +24,7 @@ export class Physics {
 
   spawn(x: number, y: number, vx: number, vy: number, radius = PHYSICS.ballRadius): Ball {
     const ball: Ball = { id: this.nextId++, x, y, vx, vy, radius, stallTime: 0, anchorX: x, anchorY: y,
-      idleTime: 0, deepest: y, dropping: false, contacts: new Set() };
+      idleTime: 0, box: { minX: x, maxX: x, minY: y, maxY: y }, dropping: false, contacts: new Set() };
     this.balls.push(ball);
     return ball;
   }
@@ -94,8 +94,12 @@ export class Physics {
       if (litNew || Math.hypot(ball.x - ball.anchorX, ball.y - ball.anchorY) > PHYSICS.stallRadius) {
         ball.anchorX = ball.x; ball.anchorY = ball.y; ball.stallTime = 0;
       } else ball.stallTime += dt;
-      if (litNew || ball.y > ball.deepest + PHYSICS.idleProgress) { ball.deepest = Math.max(ball.deepest, ball.y); ball.idleTime = 0; }
-      else ball.idleTime += dt;
+      const box = ball.box, margin = PHYSICS.idleProgress;
+      if (litNew || ball.x < box.minX - margin || ball.x > box.maxX + margin || ball.y < box.minY - margin || ball.y > box.maxY + margin) {
+        ball.box = { minX: Math.min(box.minX, ball.x), maxX: Math.max(box.maxX, ball.x),
+          minY: Math.min(box.minY, ball.y), maxY: Math.max(box.maxY, ball.y) };
+        ball.idleTime = 0;
+      } else ball.idleTime += dt;
       const stuck = Math.max(ball.stallTime, ball.idleTime - (PHYSICS.idleSeconds - PHYSICS.dropSeconds));
       if (stuck + 1e-8 >= PHYSICS.earlyPopSeconds) {
         const pegIds = this.pegs.filter(p => touched.has(p.id) && p.lit && !this.disabled.has(p.id)).map(p => p.id);

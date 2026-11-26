@@ -46,10 +46,11 @@ describe('custom fixed-step physics', () => {
     expect(core.rules.phase).not.toBe('flight');
   });
   it('lets a ball roll the length of a flat rail without popping or dropping it', () => {
+    // Slow enough (8 s end to end) to outlast both watchdogs.
     const sim = new Physics([peg(1, 1, 5, { x2: 9, y2: 5, lit: true })]);
-    const ball = sim.spawn(1.5, 5 - 0.16 - PHYSICS.ballRadius, 1.5, 0);
+    const ball = sim.spawn(1, 5 - 0.16 - PHYSICS.ballRadius, 1, 0);
     const events: string[] = [];
-    for (let i = 0; i < 6 / PHYSICS.dt && ball.x < 9; i++) for (const e of sim.step()) events.push(e.type);
+    for (let i = 0; i < 12 / PHYSICS.dt && ball.x < 9; i++) for (const e of sim.step()) events.push(e.type);
     expect(ball.x).toBeGreaterThan(9);
     expect(ball.dropping).toBe(false);
     expect(events).not.toContain('stuck-clear');
