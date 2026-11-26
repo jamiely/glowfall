@@ -32,6 +32,8 @@ export class Shouts {
   private flavour = 0;
   /** The field band the live shout covers, for keeping popups clear of it. */
   band: { y: number; until: number } | null = null;
+  /** A power or FREE BALL! stamp holds the field this long before a hit cheer may replace it. */
+  private heldUntil = 0;
   constructor(private root: HTMLElement) {
     this.cutin = document.createElement('div');
     this.cutin.className = 'cutin'; this.cutin.hidden = true;
@@ -64,8 +66,14 @@ export class Shouts {
     this.band = { y, until: now + SHOUT_SECONDS * (kind.includes('party') ? 2 : 1) };
   }
   /** Cheer at hit-count milestones within a shot. Returns true when a new tier fired. */
+  /** A stamp that must be seen: hit cheers wait until it has had about 0.6 s. */
+  stamp(text: string, ballY: number, now: number) {
+    this.shout(text, ballY, now);
+    this.heldUntil = now + 0.6;
+  }
   hits(count: number, ballY: number, now: number): boolean {
     if (count === 0) { this.shown.clear(); return false; }
+    if (now < this.heldUntil) return false;
     for (const [n, text] of CHEERS) if (count >= n && !this.shown.has(n)) {
       this.shown.add(n); this.shout(text, ballY, now); return n >= 10;
     }
@@ -105,6 +113,6 @@ export class Shouts {
   }
   reset() {
     for (const el of this.root.querySelectorAll('.shout')) el.remove();
-    this.band = null; this.shown.clear(); this.hideCutin(); this.tallyEl.hidden = true;
+    this.band = null; this.heldUntil = 0; this.shown.clear(); this.hideCutin(); this.tallyEl.hidden = true;
   }
 }

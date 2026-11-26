@@ -143,7 +143,7 @@ export class Stage {
       this.caught = true; this.gulp = 1; this.catcherMood = { face: 'gulp', until: this.now + 0.6 };
       this.shake(0.35); this.zoomTo(core?.catcher ?? 5, PHYSICS.catcherY - 0.6, 0.16);
     } else if (cue.type === 'stamp') {
-      this.shouts.shout(cue.text, ballY, this.now);
+      this.shouts.stamp(cue.text, ballY, this.now);
     } else if (cue.type === 'free-ball') {
       // A free ball is never a drain: the launcher does not cry.
       this.caught = true; this.shake(0.3);

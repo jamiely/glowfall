@@ -76,6 +76,10 @@ try {
       await check(text, '.shout b, .shout span');
       if (text === 'UNREAL!!!') await shot('stamp');
     }
+    // A power stamp must not be wiped by a hit cheer in the same frame (a green peg as the fifth hit).
+    const kept = await page.evaluate(() => { const s = window.glowfall.stage.shouts; s.reset(); s.stamp('FIREBALL!', 2, 100); s.hits(5, 2, 100);
+      const held = document.querySelector('.shout b')?.textContent; s.hits(5, 2, 100.7); return [held, document.querySelector('.shout b')?.textContent]; });
+    if (kept[0] !== 'FIREBALL!' || kept[1] !== 'NICE!!') { failures++; console.error(`FAIL ${width}x${height} stamp held: ${kept}`); }
     await page.evaluate(() => { const s = window.glowfall.stage.shouts; s.reset(); s.tally(['UNUSED BALLS +100,000', '+3 BALLS']); s.tallyScore(9999999); s.shout('SWEET!!', 2, 0, 'あまーい!', 'party'); });
     await check('clear tally', '.tally strong, .tally li, .shout b, .shout span', false, 1400); await shot('tally');
     await page.evaluate(() => { const s = window.glowfall.stage.shouts; s.reset(); s.levelWipe(); });
