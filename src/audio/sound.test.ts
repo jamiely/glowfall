@@ -35,7 +35,8 @@ class MockAudioContext {
 }
 
 let ctx: MockAudioContext, sound: SoundEngine, core: GameCore, poll: () => void;
-const choirNotes = () => ctx.oscillators.filter(o => o.type === 'sawtooth' && o.detune.value === 9);
+/** The alien 'la' voices: the detuned-up copy of each sung note. */
+const choirNotes = () => ctx.oscillators.filter(o => o.type === 'square' && o.detune.value === 14);
 const celebrationBus = () => ctx.gains.find(g => g.gain.setTargetAtTime.mock.calls.some(([value]) => value === 0.8))!;
 const startsAt = (frequency: number) => ctx.oscillators.filter(o => o.frequency.setValueAtTime.mock.calls.some(([value]) => value === frequency));
 const beginShot = () => {
@@ -160,33 +161,27 @@ describe('synthesized cartoon stingers', () => {
   });
 });
 
-describe('Ode to Joy celebration', () => {
-  it('schedules both phrases, orchestra, downbeat drums and a final chord on the audio clock, outside the effect cap', () => {
+describe('Sugar Comet Fanfare celebration', () => {
+  it('sings the tune, then again a whole step up, over arpeggios and bass on the audio clock, outside the effect cap', () => {
     for (let i = 0; i < 20; i++) sound.pop();
     core.rules.phase = 'level-clear';
     sound.cue({ type: 'clear' }); sound.update(core, true);
-    const melodyStart = 10.02;
-    expect(choirNotes().some(o => o.start.mock.calls[0]![0] === melodyStart)).toBe(true);
+    const start = 10.02, beat = 60 / 144;
+    expect(choirNotes().some(o => o.start.mock.calls[0]![0] === start)).toBe(true);
     expect(ctx.gains[1]!.gain.setTargetAtTime).toHaveBeenCalledWith(0, 10, 0.025); // Beat bus is ducked.
     // Only the interval/audio clock advances: no frame updates drive the notes.
-    for (let tick = 1; tick <= 384; tick++) { ctx.currentTime = 10 + tick * 0.025; poll(); }
-    const notes = choirNotes().filter(o => o.start.mock.calls[0]![0] >= melodyStart);
-    const phrase = [4, 4, 5, 7, 7, 5, 4, 2, 0, 0, 2, 4, 4, 2, 2];
-    const answer = [...phrase.slice(0, 12), 2, 0, 0];
-    const semitones = [...phrase, ...answer, 0];
-    expect(notes).toHaveLength(31);
-    let at = melodyStart;
-    for (const [i, note] of notes.entries()) {
-      expect(note.frequency.setValueAtTime).toHaveBeenCalledWith(261.63 * 2 ** (semitones[i]! / 12), expect.closeTo(at));
-      const beats = i === 30 ? 3 : i % 15 === 12 ? 0.75 : i % 15 === 13 ? 0.25 : i % 15 === 14 ? 1 : 0.5;
-      at += beats * 0.5;
-    }
-    expect(at - melodyStart).toBeCloseTo(9.5);
-    expect(notes.at(-1)!.stop.mock.calls[0]![0]).toBeCloseTo(19.52);
-    expect(ctx.oscillators.some(o => o.type === 'sawtooth' && o.detune.value === 7)).toBe(true); // Strings.
-    expect(ctx.oscillators.some(o => o.type === 'square')).toBe(true); // Brass.
-    expect(startsAt(95)).toHaveLength(5);
-    expect(celebrationBus().gain.setTargetAtTime).toHaveBeenCalledWith(0, expect.closeTo(19.525), 0.012);
+    for (let tick = 1; tick <= 720; tick++) { ctx.currentTime = 10 + tick * 0.025; poll(); }
+    const sung = choirNotes().filter(o => o.start.mock.calls[0]![0] >= start).map(o => o.frequency.setValueAtTime.mock.calls[0]!);
+    const phrase = sung.slice(0, 25), lifted = sung.slice(25, 50);
+    expect(phrase[0]![0]).toBeCloseTo(261.63 * 2 ** (7 / 12));
+    // The key change: the second half is the same tune two semitones higher.
+    lifted.forEach(([frequency], i) => expect(frequency / phrase[i]![0]).toBeCloseTo(2 ** (2 / 12)));
+    expect(lifted[0]![1]).toBeCloseTo(start + 16 * beat);
+    expect(sung.length).toBe(50 + 4); // Plus the four-voice final chord.
+    expect(ctx.oscillators.some(o => o.type === 'sine' && (o.frequency.setValueAtTime.mock.calls[0]?.[0] ?? 0) > 2000)).toBe(true); // Glockenspiel.
+    expect(ctx.oscillators.some(o => o.type === 'triangle' && o.frequency.exponentialRampToValueAtTime.mock.calls.length)).toBe(true); // Bubbly bass.
+    expect(ctx.oscillators.some(o => o.type === 'sawtooth' && o.detune.value === 9)).toBe(false); // No classical choir/orchestra left.
+    expect(celebrationBus().gain.setTargetAtTime).toHaveBeenCalledWith(0, expect.closeTo(start + 35 * beat, 1), 0.012);
   });
   it.each(['aim', 'title'] as const)('fades on leaving level-clear for %s, cancels queued voices and schedules no more finale notes', phase => {
     core.rules.phase = 'level-clear';

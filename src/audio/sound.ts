@@ -6,22 +6,32 @@ type Timbre = {
   q: number; vibrato: number; attack: number; volume: number;
 };
 
-/** C major, eighth-note motion at 120 BPM: two four-second phrases, then a chord. */
-const FINALE = {
-  tempo: 120, tonic: 261.63, finalBeats: 3, vibratoHz: 5.4,
-  melody: [
-    [4, 0.5], [4, 0.5], [5, 0.5], [7, 0.5], [7, 0.5], [5, 0.5], [4, 0.5], [2, 0.5],
-    [0, 0.5], [0, 0.5], [2, 0.5], [4, 0.5], [4, 0.75], [2, 0.25], [2, 1],
-    [4, 0.5], [4, 0.5], [5, 0.5], [7, 0.5], [7, 0.5], [5, 0.5], [4, 0.5], [2, 0.5],
-    [0, 0.5], [0, 0.5], [2, 0.5], [4, 0.5], [2, 0.75], [0, 0.25], [0, 1],
+/**
+ * Sugar Comet Fanfare: an original space-candy theme written for Glowfall. A bouncy four-bar tune at 144 BPM,
+ * sung by squeaky alien "la la" voices over glockenspiel and celesta arpeggios and a bubbly synth bass. The second
+ * half repeats it a whole step up (the triumphant key change) and lands on a sparkling chord.
+ * Melody notes are [semitones above the tonic, beats]; chords are one per bar (four beats).
+ */
+const FANFARE = {
+  tempo: 144, tonic: 261.63, finalBeats: 3, vibratoHz: 7.5, keyChange: 2,
+  phrase: [
+    [7, 0.5], [12, 0.5], [11, 0.5], [12, 0.5], [16, 1], [14, 0.5], [12, 0.5],
+    [9, 0.5], [12, 0.5], [14, 0.5], [16, 0.5], [14, 1.5], [11, 0.5],
+    [12, 0.5], [16, 0.5], [19, 0.5], [16, 0.5], [21, 1], [19, 0.5], [16, 0.5],
+    [17, 0.5], [16, 0.5], [14, 0.5], [11, 0.5], [12, 2],
   ] as [number, number][],
-  chords: [[0, 4, 7], [7, 11, 14], [0, 4, 7], [7, 11, 14], [0, 4, 7], [7, 11, 14], [7, 11, 14], [0, 4, 7]],
-  choir: { wave: 'sawtooth', detune: [-9, 0, 9], filter: 'bandpass', bands: [800, 1150], q: 3, vibrato: 14, attack: 0.045, volume: 0.12 } satisfies Timbre,
-  strings: { wave: 'sawtooth', detune: [-7, 7], filter: 'lowpass', bands: [1800], q: 0.6, vibrato: 5, attack: 0.12, volume: 0.022 } satisfies Timbre,
-  brass: { wave: 'square', detune: [0], filter: 'lowpass', bands: [950], q: 0.7, vibrato: 0, attack: 0.055, volume: 0.018 } satisfies Timbre,
-  timpani: { wave: 'sine', detune: [0], filter: 'lowpass', bands: [], q: 0, vibrato: 0, attack: 0.004, volume: 0.14 } satisfies Timbre,
-  drum: { from: 95, to: 42, duration: 0.28 },
+  chords: [[0, 4, 7], [-3, 0, 4], [5, 9, 12], [7, 11, 14]],
+  /** Squeaky alien "la": a buzzy square through a bright vowel band, fast wobble. */
+  voices: { wave: 'square', detune: [-14, 0, 14], filter: 'bandpass', bands: [1500, 2600], q: 4, vibrato: 30, attack: 0.02, volume: 0.1 } satisfies Timbre,
+  /** Glockenspiel and celesta: bright sine pings with a short tail, an octave apart. */
+  glock: { wave: 'sine', detune: [0], filter: 'highpass', bands: [600], q: 0.5, vibrato: 0, attack: 0.003, volume: 0.05 } satisfies Timbre,
+  celesta: { wave: 'triangle', detune: [0, 4], filter: 'lowpass', bands: [4000], q: 0.5, vibrato: 0, attack: 0.004, volume: 0.04 } satisfies Timbre,
+  /** Bubbly bass: a round triangle that blips up into each note. */
+  bass: { wave: 'triangle', detune: [0], filter: 'lowpass', bands: [700], q: 6, vibrato: 0, attack: 0.006, volume: 0.13 } satisfies Timbre,
 };
+/** The whole tune: the phrase, then the phrase a whole step up. */
+const MELODY: [number, number][] = [...FANFARE.phrase, ...FANFARE.phrase.map(([n, b]) => [n + FANFARE.keyChange, b] as [number, number])];
+const PHRASE_BEATS = FANFARE.phrase.reduce((beats, note) => beats + note[1], 0);
 type Celebration = {
   bus: GainNode; sources: Set<OscillatorNode>; mode: 'swell' | 'theme';
   at: number; next: number; index: number; beat: number; end: number; volume: number;
@@ -181,7 +191,7 @@ export class SoundEngine {
       let vibrato: OscillatorNode | undefined, depth: GainNode | undefined;
       if (timbre.vibrato) {
         vibrato = ctx.createOscillator(); depth = ctx.createGain();
-        vibrato.frequency.value = FINALE.vibratoHz; depth.gain.value = timbre.vibrato;
+        vibrato.frequency.value = FANFARE.vibratoHz; depth.gain.value = timbre.vibrato;
         vibrato.connect(depth).connect(osc.detune);
         finale.sources.add(vibrato); vibrato.start(at); vibrato.stop(end);
       }
@@ -218,37 +228,49 @@ export class SoundEngine {
     if (!finale.sources.size) finale.bus.disconnect();
     this.music!.gain.setTargetAtTime(0.45, ctx.currentTime, 0.06);
   }
-  private orchestraChord(chord: number[], at: number, duration: number) {
-    for (const semitone of chord) {
-      const frequency = FINALE.tonic * 2 ** (semitone / 12);
-      this.ensemble(frequency / 2, at, duration, FINALE.strings);
-      this.ensemble(frequency / 4, at, duration, FINALE.brass);
+  /** One bar of backing: a rolling glockenspiel/celesta arpeggio and a bouncing bass, in the current key. */
+  private sparkleBar(chord: number[], key: number, at: number, beatSeconds: number) {
+    const tone = (semitone: number) => FANFARE.tonic * 2 ** ((semitone + key) / 12);
+    const arpeggio = [...chord, chord[0]! + 12, chord[2]!, chord[1]!, chord[0]! + 12, chord[1]! + 12];
+    arpeggio.forEach((n, i) => {
+      const t = at + i * beatSeconds / 2;
+      this.ensemble(tone(n) * 4, t, 0.35, i % 2 ? FANFARE.celesta : FANFARE.glock);
+    });
+    for (let beat = 0; beat < 4; beat++) {
+      const root = tone(chord[0]!) / (beat % 2 ? 2 : 4);
+      this.ensemble(root * 0.84, at + beat * beatSeconds, beatSeconds * 0.6, FANFARE.bass, root);
     }
   }
   private scheduleFinale() {
     const ctx = this.ctx, finale = this.finale;
     if (!ctx || !finale || this.muted) return;
     if (ctx.currentTime >= finale.end) { this.stopFinale(); return; }
-    const beatSeconds = 60 / FINALE.tempo;
+    const beatSeconds = 60 / FANFARE.tempo;
     // After a suspended/throttled tab, skip missed events rather than bunching them up.
     while (finale.next < ctx.currentTime + 0.12) {
       const at = finale.next;
       if (finale.mode === 'swell') {
+        // The approach: a soft, wobbling "laaa" from the alien choir on the home chord.
         if (at >= ctx.currentTime) for (const semitone of [0, 4, 7]) {
-          this.ensemble(FINALE.tonic / 2 * 2 ** (semitone / 12), at, 1.3, FINALE.choir);
+          this.ensemble(FANFARE.tonic / 2 * 2 ** (semitone / 12), at, 1.3, FANFARE.voices);
         }
         finale.next += 1;
       } else {
-        const note = FINALE.melody[finale.index];
-        if (finale.index > FINALE.melody.length) break;
+        const note = MELODY[finale.index];
+        if (finale.index > MELODY.length) break;
         const finalChord = !note;
-        const duration = (finalChord ? FINALE.finalBeats : note[1]) * beatSeconds;
+        const key = finale.beat >= PHRASE_BEATS ? FANFARE.keyChange : 0;
+        const duration = (finalChord ? FANFARE.finalBeats : note[1]) * beatSeconds;
         if (at >= ctx.currentTime) {
-          this.ensemble(FINALE.tonic * 2 ** ((note?.[0] ?? 0) / 12), at, duration, FINALE.choir);
-          if (finale.beat % 2 === 0) this.orchestraChord(finalChord ? [0, 4, 7] : FINALE.chords[(finale.beat / 2) % FINALE.chords.length]!, at, finalChord ? duration : 2 * beatSeconds);
-          if (finale.beat % 4 === 0) this.ensemble(FINALE.drum.from, at, FINALE.drum.duration, FINALE.timpani, FINALE.drum.to);
+          if (finalChord) {
+            for (const n of [0, 4, 7, 12]) this.ensemble(FANFARE.tonic * 2 ** ((n + key) / 12), at, duration, FANFARE.voices);
+            for (const [i, n] of [12, 16, 19, 24, 28].entries()) this.ensemble(FANFARE.tonic * 2 ** ((n + key) / 12) * 2, at + i * 0.06, 1.2, FANFARE.glock);
+          } else {
+            this.ensemble(FANFARE.tonic * 2 ** (note[0] / 12), at, duration * 0.9, FANFARE.voices);
+            if (finale.beat % 4 === 0) this.sparkleBar(FANFARE.chords[(finale.beat / 4) % FANFARE.chords.length]!, key, at, beatSeconds);
+          }
         }
-        finale.beat += finalChord ? FINALE.finalBeats : note[1];
+        finale.beat += finalChord ? FANFARE.finalBeats : note[1];
         finale.index++;
         finale.next = finale.at + finale.beat * beatSeconds;
       }
@@ -290,7 +312,7 @@ export class SoundEngine {
     const finale = this.finale!;
     finale.mode = 'theme'; finale.at = ctx.currentTime + 0.02;
     finale.next = finale.at; finale.index = 0; finale.beat = 0;
-    finale.end = finale.at + (FINALE.melody.reduce((beats, note) => beats + note[1], 0) + FINALE.finalBeats) * 60 / FINALE.tempo;
+    finale.end = finale.at + (PHRASE_BEATS * 2 + FANFARE.finalBeats) * 60 / FANFARE.tempo;
     finale.bus.gain.setTargetAtTime(0.8, ctx.currentTime, 0.08);
     this.music!.gain.setTargetAtTime(0, ctx.currentTime, 0.025);
     this.tallyNote = 0;
