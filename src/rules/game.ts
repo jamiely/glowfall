@@ -3,7 +3,7 @@ import { LEVEL_COUNT, loadLevel, type Peg, type Level, type Power } from '../lev
 import { BALL_TYPES, type BallType } from '../balls';
 import { Rng } from '../rng';
 
-type Shot = { id: number; base: number; bonus: number; hits: number[]; lastY: number; long: boolean; touched: boolean; caught: boolean };
+type Shot = { id: number; base: number; bonus: number; hits: number[]; lastY: number; long: boolean; touched: boolean; caught: boolean; guide?: boolean; wideCatcher?: boolean };
 
 export type Phase = 'title' | 'aim' | 'flight' | 'clearing' | 'level-clear' | 'game-over' | 'complete';
 export type Effect = { type: 'power'; power: Power } | { type: 'bonus'; text: string; points: number };
@@ -41,8 +41,11 @@ export class GameRules {
   }
   orangeCleared = 0;
   overtime = false;
-  guideShots = 0;
-  wideCatcherShots = 0;
+  private guideLaunches = 0;
+  private wideCatcherLaunches = 0;
+  // Expose remaining launches, or keep the effect on until the last covered shot settles.
+  get guideShots() { return this.guideLaunches || Number([...this.shots.values()].some(s => s.guide)); }
+  get wideCatcherShots() { return this.wideCatcherLaunches || Number([...this.shots.values()].some(s => s.wideCatcher)); }
   shotNumber = 0;
   ballQueue: BallType[] = ['comet', 'comet'];
   get currentBall() { return this.ballQueue[0]!; }
@@ -96,8 +99,8 @@ export class GameRules {
     this.level = loadLevel(this.levelIndex, this.rng);
     this.orangeCleared = 0;
     this.overtime = false;
-    this.guideShots = 0;
-    this.wideCatcherShots = 0;
+    this.guideLaunches = 0;
+    this.wideCatcherLaunches = 0;
     this.shots.clear(); this.pops = [];
     this.resetShot();
     this.ballQueue = [this.drawBall(), this.drawBall()];
@@ -126,6 +129,8 @@ export class GameRules {
     this.balls--;
     this.shotNumber++;
     this.resetShot();
+    if (this.guideLaunches > 0) { this.shot.guide = true; this.guideLaunches--; }
+    if (this.wideCatcherLaunches > 0) { this.shot.wideCatcher = true; this.wideCatcherLaunches--; }
     this.shots.set(this.shotNumber, this.shot);
     this.ballQueue = [this.nextBall, this.drawBall()];
     this.phase = 'flight';
@@ -150,8 +155,8 @@ export class GameRules {
     this.lastHitY = peg.y;
     if (peg.color === 'green') {
       effects.push({ type: 'power', power: this.level.power });
-      if (this.level.power === 'wide-catcher') this.wideCatcherShots = 4;
-      if (this.level.power === 'guide') this.guideShots = 4; // current shot + next three
+      if (this.level.power === 'wide-catcher') { this.shot.wideCatcher = true; this.wideCatcherLaunches = 3; }
+      if (this.level.power === 'guide') { this.shot.guide = true; this.guideLaunches = 3; }
       if (this.level.power === 'shockwave') {
         for (const other of this.level.pegs) {
           if (!other.lit && !other.removed && other.color !== 'steel' && Math.hypot(other.x - peg.x, other.y - peg.y) < RULES.shockwaveRadius) {
@@ -204,8 +209,6 @@ export class GameRules {
     this.pops.push({ ids: [...this.hitOrder], time: 0, index: 0 });
     this.shots.delete(id);
     if (!this.shots.size) { this.phase = 'clearing'; this.clearTime = 0; }
-    if (this.guideShots) this.guideShots--;
-    if (this.wideCatcherShots) this.wideCatcherShots--;
     return effects;
   }
   tick(dt: number): Peg[] {

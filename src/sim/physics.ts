@@ -35,7 +35,8 @@ export class Physics {
     return ball;
   }
 
-  step(dt = PHYSICS.dt, overtime = false, catcherPosition?: number, catcherWidth: number = PHYSICS.catcherWidth): SimEvent[] {
+  step(dt = PHYSICS.dt, overtime = false, catcherPosition?: number, catcherWidth: number = PHYSICS.catcherWidth,
+    canEarlyPop: (ball: Ball, peg: Peg) => boolean = () => true): SimEvent[] {
     const events: SimEvent[] = [];
     this.time += dt;
     const catcher = catcherPosition ?? catcherX(this.time);
@@ -158,7 +159,7 @@ export class Physics {
       } else ball.idleTime += dt - heldTime;
       const stuck = Math.max(ball.stallTime, ball.idleTime - (PHYSICS.idleSeconds - PHYSICS.dropSeconds));
       if (stuck + 1e-8 >= PHYSICS.earlyPopSeconds) {
-        const pegIds = this.pegs.filter(p => touched.has(p.id) && p.lit && !this.disabled.has(p.id)).map(p => p.id);
+        const pegIds = this.pegs.filter(p => touched.has(p.id) && p.lit && !this.disabled.has(p.id) && canEarlyPop(ball, p)).map(p => p.id);
         pegIds.forEach(id => this.disabled.add(id));
         if (pegIds.length) events.push({ type: 'stuck-clear', pegIds });
       }

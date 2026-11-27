@@ -91,7 +91,8 @@ export class GameCore {
     updateLevelMotion(this.rules.level, this.time);
     if (this.rules.phase === 'flight') {
       const owners = new Map(this.physics.balls.map(b => [b.id, b.shotId || this.rules.shotNumber]));
-      for (const e of this.physics.step(dt, this.rules.overtime, this.catcher, this.catcherWidth)) {
+      for (const e of this.physics.step(dt, this.rules.overtime, this.catcher, this.catcherWidth,
+        (ball, peg) => this.rules.shots.get(owners.get(ball.id)!)?.hits.includes(peg.id) ?? false)) {
         if ('ballId' in e) this.rules.selectShot(owners.get(e.ballId));
         if (e.type === 'hit') {
           const ball = this.physics.balls.find(b => b.id === e.ballId);

@@ -73,6 +73,31 @@ describe('pure game rules', () => {
     h.hit(h.level.pegs.find(p => p.color === 'green')!.id);
     expect(h.hitOrder.length).toBeGreaterThan(1);
   });
+  it.each(['guide', 'wide-catcher'] as const)('%s covers three new launches, not older settlements', power => {
+    const g = game(); g.fire(true); g.fire(true);
+    g.level.power = power;
+    g.hit(g.level.pegs.find(p => p.color === 'green')!.id);
+    const charges = () => power === 'guide' ? g.guideShots : g.wideCatcherShots;
+    expect(charges()).toBe(3);
+    g.endShot(1); g.endShot(2);
+    expect(charges()).toBe(3);
+    g.endShot(3); g.tick(10);
+    expect(charges()).toBe(3);
+    for (const remaining of [2, 1, 1]) {
+      expect(charges()).toBeGreaterThan(0); // guide available before each launch
+      expect(g.fire(true)).toBe(true);
+      expect(charges()).toBe(remaining); // stays on during the last covered flight
+    }
+    // Settling the newest covered shot first must not end the effect on earlier ones.
+    g.endShot(6);
+    expect(charges()).toBe(1);
+    expect(g.fire(true)).toBe(true); // uncovered launch 7
+    g.endShot(4);
+    expect(charges()).toBe(1);
+    g.endShot(5);
+    expect(charges()).toBe(0);
+    expect(g.shots.has(7)).toBe(true); // uncovered flight does not extend the effect
+  });
   it('continue restarts the same level from a full field with the given score and balls', () => {
     const g = game();
     g.hit(g.level.pegs.find(p => p.color === 'orange')!.id);

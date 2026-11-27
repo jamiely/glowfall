@@ -73,6 +73,39 @@ function powered(power: Power, pegs: Peg[]) {
   return g;
 }
 
+it('a stalled rapid ball only early-pops its own shot pegs, leaving other shots collidable', () => {
+  const g = new GameCore(42); g.press();
+  const a = peg(1, 3, 4), own = peg(2, 7, 4);
+  g.rules.level.pegs = [a, own, peg(100, 9, 10, 'orange')];
+  g.physics = new Physics(g.rules.level.pegs);
+  g.press();
+  g.time += 0.4; g.press();
+  expect(g.rules.shots.size).toBe(2);
+  const [first, b] = g.physics.balls;
+  first!.x = 1; first!.y = 1; first!.vx = 0; first!.vy = 0;
+  g.rules.selectShot(1); g.rules.hit(a.id);
+  g.rules.selectShot(2); g.rules.hit(own.id);
+  const stallOn = (p: Peg) => {
+    b!.x = p.x; b!.y = p.y - p.radius - b!.radius;
+    b!.vx = 0; b!.vy = 0; b!.anchorX = b!.x; b!.anchorY = b!.y;
+    b!.stallTime = PHYSICS.earlyPopSeconds;
+    b!.contacts.clear();
+    g.step();
+  };
+  stallOn(a);
+  expect(a.removed).toBe(false);
+  expect(g.drainCues().filter(c => c.type === 'pop')).toHaveLength(0);
+  stallOn(own);
+  expect(own.removed).toBe(true);
+  expect(g.drainCues().filter(c => c.type === 'pop').map(c => c.type === 'pop' && c.peg.id)).toEqual([own.id]);
+  // Recontact proves A was not silently disabled in physics either.
+  stallOn(a);
+  expect(b!.contacts.has(a.id)).toBe(true);
+  expect(b!.y).toBeLessThan(a.y - a.radius - b!.radius);
+  expect(a.removed).toBe(false);
+  expect(g.rules.shots.size).toBe(2);
+});
+
 it('fireball lights a row and a brick without bouncing; steel still bounces', () => {
   const g = powered('fireball', [peg(1, 5, 4), { ...peg(2, 4.8, 5), x2: 5.2, y2: 5 }, peg(3, 5, 6), peg(4, 5, 8, 'steel')]);
   const b = g.physics.balls[0]!; expect(b.fireball).toBe(true);
@@ -107,7 +140,7 @@ it('sticky gum pauses a new hit for a quarter second, then releases its bounce',
 
 it('big mouth catches beyond the normal rim for four shots then reverts', () => {
   const g = powered('wide-catcher', []);
-  expect(g.rules.wideCatcherShots).toBe(4);
+  expect(g.rules.wideCatcherShots).toBe(3);
   for (let shot = 0; shot < 5; shot++) {
     expect(g.catcherWidth).toBe(PHYSICS.catcherWidth * (shot < 4 ? 2 : 1));
     g.physics.balls = [];
