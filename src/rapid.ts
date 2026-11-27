@@ -1,8 +1,8 @@
-const KEY = 'glowfall-volley';
+const KEY = 'glowfall-rapid';
 const saved = typeof localStorage === 'undefined' ? null : localStorage.getItem(KEY);
 
 /** Cabinet preference; the core stays independent of browser storage. */
-export const volley = {
+export const rapid = {
   enabled: saved !== '0',
   toggle() {
     this.enabled = !this.enabled;

@@ -3,6 +3,8 @@ import { LEVEL_COUNT, loadLevel, type Peg, type Level, type Power } from '../lev
 import { BALL_TYPES, type BallType } from '../balls';
 import { Rng } from '../rng';
 
+type Shot = { id: number; base: number; bonus: number; hits: number[]; lastY: number; long: boolean; touched: boolean; caught: boolean };
+
 export type Phase = 'title' | 'aim' | 'flight' | 'clearing' | 'level-clear' | 'game-over' | 'complete';
 export type Effect = { type: 'power'; power: Power } | { type: 'bonus'; text: string; points: number };
 export function multiplierFor(oranges: number): number {
@@ -16,9 +18,27 @@ export class GameRules {
   levelIndex = 0;
   balls = RULES.startBalls;
   score = 0;
-  shotBase = 0;
-  shotBonus = 0;
-  hitOrder: number[] = [];
+  shots = new Map<number, Shot>();
+  private shot: Shot = this.newShot(0);
+  private pops: { ids: number[]; time: number; index: number }[] = [];
+  get shotBase() { return this.shot.base; }
+  set shotBase(n: number) { this.shot.base = n; }
+  get shotBonus() { return this.shot.bonus; }
+  set shotBonus(n: number) { this.shot.bonus = n; }
+  get hitOrder() { return this.shot.hits; }
+  set hitOrder(ids: number[]) { this.shot.hits = ids; }
+  get liveScore() { return [...this.shots.values()].reduce((n, s) => n + s.base * this.multiplier + s.bonus, 0); }
+  selectShot(id = this.shotNumber) { const s = this.shots.get(id); if (s) this.shot = s; }
+  clone(): GameRules {
+    const copy = Object.assign(Object.create(GameRules.prototype) as GameRules, this);
+    copy.rng = Object.assign(Object.create(Rng.prototype) as Rng, this.rng);
+    copy.level = { ...this.level, pegs: this.level.pegs.map(p => ({ ...p })) };
+    copy.shots = new Map([...this.shots].map(([id, s]) => [id, { ...s, hits: [...s.hits] }]));
+    copy.shot = copy.shots.get(this.shot.id) ?? { ...this.shot, hits: [...this.shot.hits] };
+    copy.ballQueue = [...this.ballQueue];
+    copy.pops = this.pops.map(p => ({ ...p, ids: [...p.ids] }));
+    return copy;
+  }
   orangeCleared = 0;
   overtime = false;
   guideShots = 0;
@@ -34,12 +54,14 @@ export class GameRules {
   }
   notice = '';
   private clearTime = 0;
-  private clearIndex = 0;
-  private lastHitY = 0;
-  private longShotPaid = false;
-  /** This shot touched any peg, brick or steel, or was caught: no bare-shot refund. */
-  private touched = false;
-  private caught = false;
+  private get lastHitY() { return this.shot.lastY; }
+  private set lastHitY(n: number) { this.shot.lastY = n; }
+  private get longShotPaid() { return this.shot.long; }
+  private set longShotPaid(v: boolean) { this.shot.long = v; }
+  private get touched() { return this.shot.touched; }
+  private set touched(v: boolean) { this.shot.touched = v; }
+  private get caught() { return this.shot.caught; }
+  private set caught(v: boolean) { this.shot.caught = v; }
   private levelReward = RULES.levelBalls;
   private rng: Rng;
 
@@ -53,10 +75,10 @@ export class GameRules {
   get orangesLeft() { return this.level.pegs.filter(p => p.color === 'orange' && !p.lit && !p.removed).length; }
   get orangeTotal() { return this.level.pegs.filter(p => p.color === 'orange').length; }
 
-  start(volley = false) {
+  start() {
     this.rng = new Rng(this.seed);
-    this.balls = volley ? RULES.volleyStartBalls : RULES.startBalls;
-    this.levelReward = volley ? RULES.volleyLevelBalls : RULES.levelBalls;
+    this.balls = RULES.startBalls;
+    this.levelReward = RULES.levelBalls;
     this.score = 0;
     this.levelIndex = 0;
     this.shotNumber = 0;
@@ -76,6 +98,7 @@ export class GameRules {
     this.overtime = false;
     this.guideShots = 0;
     this.wideCatcherShots = 0;
+    this.shots.clear(); this.pops = [];
     this.resetShot();
     this.ballQueue = [this.drawBall(), this.drawBall()];
     this.phase = 'aim';
@@ -87,7 +110,9 @@ export class GameRules {
     this.levelIndex = this.levelIndex + 1 >= LEVEL_COUNT ? 3 : this.levelIndex + 1;
     this.prepareLevel();
   }
+  private newShot(id: number): Shot { return { id, base: 0, bonus: 0, hits: [], lastY: 0, long: false, touched: false, caught: false }; }
   private resetShot() {
+    this.shot = this.newShot(this.shotNumber);
     this.shotBase = 0;
     this.shotBonus = 0;
     this.hitOrder = [];
@@ -96,11 +121,13 @@ export class GameRules {
     this.touched = false;
     this.caught = false;
   }
-  fire(): boolean {
-    if (this.phase !== 'aim' || this.balls <= 0) return false;
-    this.resetShot();
+  fire(rapid = false): boolean {
+    if ((this.phase !== 'aim' && !(rapid && this.phase === 'flight')) || this.balls <= 0 || this.overtime) return false;
     this.balls--;
     this.shotNumber++;
+    this.resetShot();
+    this.shots.set(this.shotNumber, this.shot);
+    this.ballQueue = [this.nextBall, this.drawBall()];
     this.phase = 'flight';
     this.notice = '';
     return true;
@@ -155,8 +182,9 @@ export class GameRules {
     this.notice = `OVERTIME +${pay.toLocaleString('en-US')}`;
     return pay;
   }
-  endShot(): Effect[] {
-    if (this.phase !== 'flight') return [];
+  endShot(id = this.shotNumber): Effect[] {
+    if (this.phase !== 'flight' || !this.shots.has(id)) return [];
+    this.selectShot(id);
     const effects: Effect[] = [];
     // A shot that touches nothing gets its ball back (never in Overtime, never on top of a catch).
     if (!this.touched && !this.caught && !this.overtime) {
@@ -173,23 +201,27 @@ export class GameRules {
       effects.push({ type: 'bonus', text: '25K · FREE BALL', points: 0 });
     }
     this.score += this.shotScore;
-    this.phase = 'clearing';
-    this.clearTime = 0;
-    this.clearIndex = 0;
+    this.pops.push({ ids: [...this.hitOrder], time: 0, index: 0 });
+    this.shots.delete(id);
+    if (!this.shots.size) { this.phase = 'clearing'; this.clearTime = 0; }
     if (this.guideShots) this.guideShots--;
     if (this.wideCatcherShots) this.wideCatcherShots--;
     return effects;
   }
   tick(dt: number): Peg[] {
-    if (this.phase !== 'clearing') return [];
-    this.clearTime += dt;
     const popped: Peg[] = [];
-    while (this.clearIndex < this.hitOrder.length && this.clearTime >= this.clearIndex * RULES.clearInterval) {
-      const id = this.hitOrder[this.clearIndex++]!;
-      const peg = this.level.pegs.find(p => p.id === id)!;
-      if (!peg.removed) { peg.removed = true; popped.push(peg); }
+    for (const pop of this.pops) {
+      pop.time += dt;
+      while (pop.index < pop.ids.length && pop.time >= pop.index * RULES.clearInterval) {
+        const id = pop.ids[pop.index++]!;
+        const peg = this.level.pegs.find(p => p.id === id)!;
+        if (!peg.removed) { peg.removed = true; popped.push(peg); }
+      }
     }
-    if (this.clearTime >= this.hitOrder.length * RULES.clearInterval + 0.55) {
+    this.pops = this.pops.filter(p => p.time < p.ids.length * RULES.clearInterval + 0.55);
+    if (this.phase !== 'clearing') return popped;
+    this.clearTime += dt;
+    if (!this.pops.length && this.clearTime >= 0.55) {
       if (this.orangesLeft === 0) {
         const pay = this.balls * RULES.unusedBallPay;
         this.score += pay;
@@ -201,7 +233,6 @@ export class GameRules {
         this.notice = 'A BEAUTIFUL FALL';
       } else {
         this.relocatePurple();
-        this.ballQueue = [this.nextBall, this.drawBall()];
         this.phase = 'aim';
         this.notice = '';
       }

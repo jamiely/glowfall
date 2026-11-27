@@ -17,7 +17,8 @@ export type Cue =
 export class GameCore {
   rules: GameRules;
   physics: Physics;
-  volley = true;
+  rapid = true;
+  private lastFire = -Infinity;
   time = 0;
   cues: Cue[] = [];
   constructor(seed: number) {
@@ -36,18 +37,17 @@ export class GameCore {
   get timeScale() { return this.lastApproach ? VIEW.slowMotion : 1; }
   press() {
     const phase = this.rules.phase;
+    const type = this.rules.currentBall;
     if (phase === 'title' || phase === 'game-over' || phase === 'complete') {
-      this.rules.start(this.volley); this.resetPhysics();
+      this.rules.start(); this.resetPhysics();
     } else if (phase === 'level-clear') {
       this.rules.nextLevel(); this.resetPhysics();
-    } else if (this.rules.fire()) {
-      for (const offset of this.volley ? [0, -7, 7] : [0]) {
-        const angle = this.angle + offset * Math.PI / 180;
-        const type = this.rules.currentBall, spec = BALLS[type];
-        const ball = this.physics.spawn(FIELD.launcherX, FIELD.launcherY, Math.sin(angle) * PHYSICS.fireSpeed * spec.speed, Math.cos(angle) * PHYSICS.fireSpeed * spec.speed, PHYSICS.ballRadius * spec.size);
-        ball.type = type;
-      }
-      const type = this.rules.currentBall;
+    } else if ((!this.rapid || (this.time - this.lastFire >= 0.4 - 1e-9 && this.rules.shots.size < 3)) && this.rules.fire(this.rapid)) {
+      this.lastFire = this.time;
+      const angle = this.angle, spec = BALLS[type];
+      const ball = this.physics.spawn(FIELD.launcherX, FIELD.launcherY, Math.sin(angle) * PHYSICS.fireSpeed * spec.speed, Math.cos(angle) * PHYSICS.fireSpeed * spec.speed, PHYSICS.ballRadius * spec.size);
+      ball.type = type;
+      ball.shotId = this.rules.shotNumber;
       this.cues.push({ type: 'fire', ballType: type });
       if (BALLS[type].stamp) this.cues.push({ type: 'stamp', text: BALLS[type].stamp });
     }
@@ -59,6 +59,7 @@ export class GameCore {
   private resetPhysics() {
     this.physics = new Physics(this.rules.level.pegs);
     this.time = 0;
+    this.lastFire = -Infinity;
   }
   private effects(effects: Effect[], ball?: Ball) {
     for (const e of effects) {
@@ -72,6 +73,7 @@ export class GameCore {
         if (e.power === 'multiball' && ball) {
           const copy = this.physics.spawn(ball.x, ball.y, -ball.vx + 1, -Math.max(3, Math.abs(ball.vy)), ball.radius);
           copy.type = ball.type;
+          copy.shotId = ball.shotId;
           copy.fireball = ball.fireball; copy.magnet = ball.magnet; copy.gumball = ball.gumball;
         } else if (e.power === 'big-ball') {
           for (const b of this.physics.balls) b.radius = Math.max(b.radius, PHYSICS.ballRadius * 2);
@@ -88,7 +90,9 @@ export class GameCore {
     this.time += dt;
     updateLevelMotion(this.rules.level, this.time);
     if (this.rules.phase === 'flight') {
+      const owners = new Map(this.physics.balls.map(b => [b.id, b.shotId || this.rules.shotNumber]));
       for (const e of this.physics.step(dt, this.rules.overtime, this.catcher, this.catcherWidth)) {
+        if ('ballId' in e) this.rules.selectShot(owners.get(e.ballId));
         if (e.type === 'hit') {
           const ball = this.physics.balls.find(b => b.id === e.ballId);
           const before = new Set(this.rules.hitOrder);
@@ -103,6 +107,7 @@ export class GameCore {
               const copy = this.physics.spawn(ball.x, ball.y,
                 ball.vx * Math.cos(angle) - ball.vy * Math.sin(angle),
                 ball.vx * Math.sin(angle) + ball.vy * Math.cos(angle), ball.radius);
+              copy.shotId = ball.shotId;
               copy.fireball = ball.fireball; copy.magnet = ball.magnet; copy.gumball = ball.gumball;
             }
             this.cues.push({ type: 'stamp', text: 'SPLIT!' }, { type: 'split' });
@@ -115,14 +120,15 @@ export class GameCore {
         } else if (e.type === 'stuck-clear') {
           this.rules.removeEarly(e.pegIds);
           for (const id of e.pegIds) this.cues.push({ type: 'pop', peg: this.rules.level.pegs.find(p => p.id === id)!, points: 0 });
-        } else if (e.type === 'catcher-catch') {
+        } else if (e.type === 'catcher-catch' && !this.rules.overtime) {
           this.effects(this.rules.catchBall());
         } else if (this.rules.overtime) {
           const points = this.rules.bucket(e.x);
           this.cues.push({ type: 'label', x: e.x, y: 11.8, text: `+${points.toLocaleString('en-US')}` });
         }
       }
-      if (!this.physics.balls.length) this.effects(this.rules.endShot());
+      const alive = new Set(this.physics.balls.map(b => b.shotId || this.rules.shotNumber));
+      for (const id of this.rules.shots.keys()) if (!alive.has(id)) this.effects(this.rules.endShot(id));
     }
     const oldPhase = this.rules.phase;
     for (const peg of this.rules.tick(dt)) this.cues.push({ type: 'pop', peg, points: RULES.points[peg.color] * this.rules.multiplier });

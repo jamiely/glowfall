@@ -18,9 +18,9 @@ Mouse click and touch fire too, for the browser build. `F11` toggles fullscreen;
 ## Core loop
 
 1. **Aim.** The launcher at the top swings like a pendulum, from 80° left to 80° right of straight down, in about 2.4 s per sweep. It eases at both ends, so the extreme angles are easy to hit. A dotted guide shows the path up to the first peg it would hit; the guide shrinks with each level.
-2. **Fire.** Press Space and a volley of three balls leaves at the shown angle and ±7° at a fixed speed, costing one stock ball. **V** toggles the saved `glowfall-volley` preference (default on); single mode launches one ball. Changes during flight affect the next launch. There is no power to charge, so one press is one decision: *when*.
-3. **Bounce.** The ball falls through the pegs. Each peg it touches lights up and scores. The button does nothing while the ball is in play; holding it shows a ×2 fast-forward on long rattles.
-4. **Clear.** When all balls leave the bottom, every lit peg pops in sequence, a tally rolls up, and the launcher swings again.
+2. **Fire.** Each press launches one ball at the shown angle, costing one stock ball. **V** toggles `glowfall-rapid` (default on): RAPID allows another launch during flight after 0.4 seconds of game time, up to three live launches (including their children). Cooldown/cap presses do nothing, never queue. ONE BY ONE retains sequential play. Each launch has independent score, touched/caught flags, long-shot and streak bonuses, one catcher refund, bare-shot refund and 25K reward. The orange multiplier remains global; live score sums all open launches. When its last child exits, a launch settles exactly once and its pegs begin popping, even during another launch's flight. Only after all launches leave does flight become clearing, then aim/level-clear/game-over. Lighting the last orange locks the launcher for Overtime; every in-flight ball still pays its bucket.
+3. **Bounce.** Balls fall through the pegs. Each newly touched peg lights up and scores for that launch. Rapid presses can launch again; holding the button shows ×2 fast-forward on long rattles.
+4. **Clear.** Each finished launch's lit pegs pop in sequence. Once no balls remain, clearing finishes and the launcher returns to aim.
 5. A moving **catcher** slides along the bottom. A ball that lands in it is a free ball.
 6. You win the level by clearing every orange peg. You lose the run when you run out of balls with orange pegs left.
 
@@ -32,7 +32,7 @@ The reasons for pendulum aim over hold-to-charge:
 
 ## Ball types
 
-A loaded ball and a next-ball bubble sit by the launcher; while aiming the HUD says `NEXT · NAME`. First Light always uses comets. From level 2, the run RNG draws comet at 40%, and each special at 12%. Queue values are plain data, replaced rather than mutated, so forecast clones keep the same shot. All three volley balls share the loaded type.
+A loaded ball and a next-ball bubble sit by the launcher; while aiming the HUD says `NEXT · NAME`. First Light always uses comets. From level 2, the run RNG draws comet at 40%, and each special at 12%. Every launch consumes the current type and advances the queue immediately using the run RNG. Forecasts clone rules, queue, shot records and RNG before firing; they still stop in clearing before purple relocation. Guide/wide-catcher counters decrement per settled launch.
 
 | Type | Behaviour | Candy / trail |
 | --- | --- | --- |
@@ -87,8 +87,8 @@ Each power has one clear effect and needs no extra input.
 
 ## Levels and progression
 
-- **One credit = one run.** A volley run starts with 7 stock balls and adds 1 stock ball on level clear; a single run retains 10 starting balls and +4 per clear. The economy is latched at run start, so switching firing mode mid-run does not change its stock/reward schedule. Stock carries over, and catches and 25K shots add more. Every Overtime landing still pays, even within a volley.
-- **Pre-ball-types balance probe:** the same carry-over sampled-angle bot (seeds 42/137) lost on level 8/8 in single mode. Untuned volley (10/+4) reached level 12 with 51/43 balls. A 7/+0 probe lost on level 10/5 but made level clears feel unrewarded. Of the rewarded variants, 7/+1 cleared level 12 with 12 balls for seed 42 and lost on level 7 for seed 137; 7/+2 cleared level 12 with 24/16 balls. Choose 7/+1 as the closer option to single-mode depth while keeping a clear reward. Seed 42 still carries through the full authored run: this remains an economy risk, not proof of matching depth for both seeds. All 12 independent levels clear from 7 stock for seeds 42, 137 and 2026. With seeded candy types, the carry-over probe now clears all twelve with 10/12 stock left for seeds 42/137 respectively. The specials therefore make this bot's full-run economy more generous. This is bot calibration, not human playtesting.
+- **One credit = one run.** Both modes start with 10 stock balls and add 4 on level clear. Stock carries over; catches and 25K shots add more. The sampled-angle bot fires sequentially in both modes because its single-shot forecast cannot predict overlapping launches. Rapid therefore does not change that bot's economy: retain 10/+4 for both modes.
+- **Balance probe:** sequential carry-over is checked for seeds 42/137 in both modes; independent ten-stock clears cover all twelve levels and three seeds. This is bot calibration, not human playtesting, and does not measure human overlapping-fire economy.
 - **Twelve hand-made levels**, in four acts of three. Each act adds one idea:
   - Act 1: still rows and rings, with the full guide.
   - Act 2: bricks and steel bumpers, with a shorter guide.

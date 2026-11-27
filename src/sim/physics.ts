@@ -3,6 +3,7 @@ import type { BallType } from '../balls';
 import { closestPoint, type Peg } from '../levels';
 
 export interface Ball {
+  shotId: number;
   type: BallType;
   id: number; x: number; y: number; vx: number; vy: number; radius: number;
   /** Seconds the ball has stayed within `stallRadius` of `anchor` without lighting a peg: resting in a cradle. */
@@ -27,7 +28,7 @@ export class Physics {
   constructor(public pegs: Peg[]) {}
 
   spawn(x: number, y: number, vx: number, vy: number, radius = PHYSICS.ballRadius): Ball {
-    const ball: Ball = { type: 'comet', id: this.nextId++, x, y, vx, vy, radius, stallTime: 0, anchorX: x, anchorY: y,
+    const ball: Ball = { shotId: 0, type: 'comet', id: this.nextId++, x, y, vx, vy, radius, stallTime: 0, anchorX: x, anchorY: y,
       idleTime: 0, box: { minX: x, maxX: x, minY: y, maxY: y }, dropping: false, contacts: new Set(),
       fireball: false, magnet: false, gumball: false, gumTime: 0, gumVX: 0, gumVY: 0, gumHits: new Set() };
     this.balls.push(ball);

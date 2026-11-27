@@ -32,7 +32,7 @@ export class Hud {
   private creditLabel: HTMLElement;
   private extra: HTMLElement;
   private motionLabel: HTMLElement;
-  private volleyLabel: HTMLElement;
+  private rapidLabel: HTMLElement;
 
   constructor(root: HTMLElement) {
     root.innerHTML = `
@@ -54,7 +54,7 @@ export class Hud {
         <div class="orange-meter"></div>
         <div class="legend"><span class="blue">●</span> LIGHT · <span class="amber">●</span> CLEAR · <span class="lime">●</span> POWER</div>
         <div class="status"><strong id="prompt">PRESS SPACE TO START</strong><span id="subtitle">FREE PLAY · NO CREDITS NEEDED</span></div>
-        <div class="utility"><span id="credits">FREE PLAY</span><span id="motion" title="Press R to toggle calm motion">R · WILD</span><span id="volley" title="Press V to toggle volley">V · VOLLEY</span><button id="sound" type="button">SOUND ON</button></div>
+        <div class="utility"><span id="credits">FREE PLAY</span><span id="motion" title="Press R to toggle calm motion">R · WILD</span><span id="rapid" title="Press V to toggle rapid">V · RAPID</span><button id="sound" type="button">SOUND ON</button></div>
       </footer>`;
     const get = (id: string) => root.querySelector<HTMLElement>(`#${id}`)!;
     this.viewport = get('viewport'); this.soundButton = get('sound') as HTMLButtonElement;
@@ -62,12 +62,12 @@ export class Hud {
     this.multiplier = get('multiplier'); this.balls = get('balls'); this.orange = get('orange');
     this.prompt = get('prompt'); this.subtitle = get('subtitle'); this.overlay = get('overlay'); this.speed = get('speed');
     this.segments = [...root.querySelectorAll<HTMLElement>('.orange-meter i')];
-    this.creditLabel = get('credits'); this.extra = get('arcade-extra'); this.motionLabel = get('motion'); this.volleyLabel = get('volley');
+    this.creditLabel = get('credits'); this.extra = get('arcade-extra'); this.motionLabel = get('motion'); this.rapidLabel = get('rapid');
   }
   update(core: GameCore, sound: SoundEngine, fastForward: boolean, arcade: ArcadeView) {
     const g = core.rules;
     const dt = Math.min(0.1, arcade.now - this.lastTime); this.lastTime = arcade.now;
-    const liveScore = g.score + (g.phase === 'flight' ? g.shotScore : 0);
+    const liveScore = g.score + g.liveScore;
     if (liveScore < this.displayed) this.displayed = liveScore;
     this.displayed = Math.min(liveScore, this.displayed + Math.max(100, (liveScore - this.displayed) * dt * 5));
     if (liveScore - this.displayed < 10) this.displayed = liveScore;
@@ -106,7 +106,7 @@ export class Hud {
     this.speed.hidden = !fastForward || g.phase !== 'flight';
     this.soundButton.textContent = sound.muted ? 'SOUND OFF' : 'SOUND ON';
     this.motionLabel.textContent = motion.calm ? 'R · CALM' : 'R · WILD';
-    this.volleyLabel.textContent = core.volley ? 'V · VOLLEY' : 'V · SINGLE';
+    this.rapidLabel.textContent = core.rapid ? 'V · RAPID' : 'V · ONE BY ONE';
     const startPrompt = arcade.credits.canStart ? 'PRESS SPACE TO START' : 'INSERT CREDIT';
     this.creditLabel.textContent = arcade.credits.enabled ? `CREDITS ${arcade.credits.balance}` : 'FREE PLAY';
     if (g.phase === 'title' || g.phase === 'game-over' || arcade.attract) this.prompt.textContent = startPrompt;

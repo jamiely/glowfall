@@ -100,6 +100,45 @@ describe('pure game rules', () => {
     overtime.overtime = true;
     expect(overtime.endShot().map(e => e.type === 'bonus' && e.text)).not.toContain('FREE BALL!');
   });
+  it.each([1, 2])('keeps bare refunds and pop ownership separate (touched launch %i)', touched => {
+    const g = game(); g.fire(true);
+    const blue = g.level.pegs.find(p => p.color === 'blue')!;
+    g.selectShot(touched); g.hit(blue.id);
+    const bare = 3 - touched;
+    const stock = g.balls;
+    expect(g.endShot(bare)).toContainEqual({ type: 'bonus', text: 'FREE BALL!', points: 0 });
+    g.tick(1);
+    expect(blue.removed).toBe(false);
+    expect(g.balls).toBe(stock + 1);
+    g.endShot(touched);
+    const score = g.score;
+    expect(score).toBeGreaterThan(0);
+    expect(g.liveScore).toBe(0);
+    g.endShot(touched); g.endShot(bare);
+    expect(g.score).toBe(score);
+    g.tick(1); expect(blue.removed).toBe(true);
+  });
+  it('refunds one catcher ball for each launch, and pays every overtime bucket while locked', () => {
+    const g = game(); g.fire(true);
+    const stock = g.balls;
+    for (const id of [1, 2]) { g.selectShot(id); g.catchBall(); g.catchBall(); }
+    expect(g.balls).toBe(stock + 2);
+    expect(g.liveScore).toBe(4000);
+    g.overtime = true;
+    expect(g.fire(true)).toBe(false);
+    for (const id of [1, 2]) { g.selectShot(id); expect(g.bucket(5)).toBe(100000); }
+    g.endShot(1); g.endShot(2);
+    expect(g.score).toBe(204000);
+    g.endShot(1); expect(g.score).toBe(204000);
+  });
+  it('clones queue and RNG before forecasting a launch', () => {
+    const g = new GameRules(42); g.start();
+    g.phase = 'level-clear'; g.nextLevel();
+    const queue = [...g.ballQueue];
+    const a = g.clone(), b = g.clone();
+    a.fire(); expect(g.ballQueue).toEqual(queue);
+    b.fire(); expect(a.ballQueue).toEqual(b.ballQueue);
+  });
   it('green emits multiball and big-ball powers only once', () => {
     const g = game();
     const green = g.level.pegs.find(p => p.color === 'green')!;

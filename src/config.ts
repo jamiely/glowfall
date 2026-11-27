@@ -23,8 +23,6 @@ export const PHYSICS = {
 };
 export const RULES = {
   startBalls: 10,
-  volleyStartBalls: 7,
-  volleyLevelBalls: 1,
   levelBalls: 4,
   unusedBallPay: 10_000,
   freeBallScore: 25_000,

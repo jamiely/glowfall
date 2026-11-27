@@ -1,7 +1,6 @@
 import { expect, it } from 'vitest';
 import { AIM, FIELD, PHYSICS, RULES } from '../config';
 import { GameCore } from '../game';
-import { GameRules } from '../rules/game';
 import { Physics } from '../sim/physics';
 import { Rng } from '../rng';
 import { LEVEL_COUNT, loadLevel, type Peg } from './index';
@@ -34,15 +33,12 @@ function directAngle(peg: Peg): number {
 }
 
 /** Forecast one shot through the real coordinator, powers, catcher and scoring.
- * Rules' RNG is shared read-only: stop in clearing, before purple relocation.
+ * Clone the run RNG and queue: firing a forecast must not consume real draws.
  * The winning shot is then played on the original core, never the forecast.
  */
 function forecast(core: GameCore, wait: number) {
   const copy = Object.assign(Object.create(GameCore.prototype) as GameCore, core, {
-    rules: Object.assign(Object.create(GameRules.prototype) as GameRules, core.rules, {
-      level: { ...core.rules.level, pegs: core.rules.level.pegs.map(p => ({ ...p })) },
-      hitOrder: [...core.rules.hitOrder],
-    }),
+    rules: core.rules.clone(),
     cues: [],
   });
   copy.physics = new Physics(copy.rules.level.pegs);
@@ -68,7 +64,7 @@ function drain(core: GameCore): number {
 }
 
 // One test per level keeps each under its timeout on slower CI runners.
-it.each(Array.from({ length: LEVEL_COUNT }, (_, level) => level))('a sampled-angle bot clears level %i (0-based) with the default volley stock plus earned rewards, for three seeds', level => {
+it.each(Array.from({ length: LEVEL_COUNT }, (_, level) => level))('a sampled-angle bot clears level %i (0-based) with the default rapid stock plus earned rewards, for three seeds', level => {
   const stats = Array.from({ length: LEVEL_COUNT }, () => ({ shots: 0, minShots: Infinity, maxDuration: 0, pegs: 0, candidates: 0 }));
   for (const seed of [42, 137, 2026]) {
     {
@@ -80,7 +76,7 @@ it.each(Array.from({ length: LEVEL_COUNT }, (_, level) => level))('a sampled-ang
       core.rules.nextLevel();
       core.rules.level = loadLevel(level, new Rng(seed));
       core.physics = new Physics(core.rules.level.pegs);
-      expect(core.rules.balls).toBe(RULES.volleyStartBalls);
+      expect(core.rules.balls).toBe(RULES.startBalls);
       expect(core.rules.level.id).toBe(level + 1);
       const stat = stats[level]!;
       stat.pegs = core.rules.level.pegs.length;
