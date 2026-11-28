@@ -1,8 +1,8 @@
 # Glowfall: game design
 
-A one-button peg-clearing arcade game for the Vermilion cabinet's portrait monitor (1050×1680). It plays like Peggle: shoot a ball into a field of glowing pegs, light them up, clear the orange targets. The names, art and sound are original; nothing is copied from Peggle.
+A one-button peg-clearing arcade game for a portrait display. It plays like Peggle: shoot a ball into a field of glowing pegs, light them up, clear the orange targets. The names, art and sound are original; nothing is copied from Peggle.
 
-Working name: **Glowfall** (repo `jamiely/glowfall`, folder `/Users/jamiely/code/glowfall`). The other cabinet games share its stack: Vite, TypeScript, Three.js and Electron.
+Working name: **Glowfall** (repo `jamiely/glowfall`). The other cabinet games share its stack: Vite, TypeScript, Three.js and Electron.
 
 ## Controls
 
