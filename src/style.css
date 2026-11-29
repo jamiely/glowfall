@@ -1,4 +1,4 @@
-/* Dela Gothic One (SIL OFL 1.1, see fonts/DelaGothicOne-OFL.txt), subset to Latin, digits and the kana we shout. */
+/* Dela Gothic One (SIL OFL 1.1, see ../third-party-notices/DelaGothicOne-OFL.txt), subset to Latin, digits and the kana we shout. */
 @font-face { font-family: 'Dela Gothic One'; src: url('./fonts/DelaGothicOne-subset.woff2') format('woff2'); font-display: block; }
 
 * { box-sizing: border-box; }
