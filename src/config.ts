@@ -36,6 +36,8 @@ export const RULES = {
   clearInterval: 0.04,
   bucketPays: [10_000, 25_000, 100_000, 25_000, 10_000],
   shockwaveRadius: 1.4,
+  /** At this many unlit oranges or fewer, the aim guide shows the full path so the last targets are findable. */
+  lastCallOranges: 2,
 };
 export const AIM = { maxAngle: 80 * Math.PI / 180, sweepSeconds: 2.4, guideLengths: [6, 3.8, 3, 2.4] };
 export const VIEW = { slowMotion: 0.2 };

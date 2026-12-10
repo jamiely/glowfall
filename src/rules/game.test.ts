@@ -27,6 +27,19 @@ describe('pure game rules', () => {
     expect(g.level.id).toBe(2);
     expect(g.balls).toBe(balls + RULES.levelBalls);
   });
+  it('last call: the full guide turns on at two unlit oranges and off in Overtime', () => {
+    const g = game();
+    const oranges = g.level.pegs.filter(p => p.color === 'orange');
+    for (const p of oranges.slice(0, -3)) g.hit(p.id);
+    expect(g.lastCall).toBe(false);
+    expect(g.fullGuide).toBe(false);
+    g.hit(oranges.at(-3)!.id);
+    expect([g.orangesLeft, g.lastCall, g.fullGuide]).toEqual([2, true, true]);
+    g.hit(oranges.at(-2)!.id);
+    expect(g.lastCall).toBe(true);
+    g.hit(oranges.at(-1)!.id);
+    expect([g.overtime, g.lastCall, g.fullGuide]).toEqual([true, false, false]);
+  });
   it('ends a run at zero balls with oranges remaining', () => {
     const g = game();
     g.hit(g.level.pegs.find(p => p.color === 'blue')!.id);

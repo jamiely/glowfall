@@ -25,6 +25,28 @@ it('launches one per press, with a 0.4s cooldown and three live launch cap; sing
   }
 });
 
+it('calls LAST 2! and LAST ONE! once each when aim returns, and a continue re-arms the call', () => {
+  const g = new GameCore(42); g.rapid = false; g.press();
+  const oranges = g.rules.level.pegs.filter(p => p.color === 'orange');
+  const shoot = (count: number) => {
+    g.press(); g.step();
+    for (const p of g.rules.level.pegs.filter(p => p.color === 'orange' && !p.lit).slice(0, count)) g.rules.hit(p.id);
+    for (const b of g.physics.balls) { b.x = 0.3; b.y = FIELD.height + 1; b.vy = 5; }
+    for (let i = 0; i < 2400 && g.rules.phase !== 'aim'; i++) g.step();
+    expect(g.rules.phase).toBe('aim');
+    return g.drainCues().flatMap(c => c.type === 'stamp' && c.text.startsWith('LAST') ? [c.text] : []);
+  };
+  g.drainCues();
+  expect(shoot(oranges.length - 3)).toEqual([]);
+  expect(shoot(1)).toEqual(['LAST 2!']);
+  expect(shoot(0)).toEqual([]);
+  expect(shoot(1)).toEqual(['LAST ONE!']);
+  g.rules.balls = 0; g.rules.phase = 'game-over';
+  g.continueRun(0, 5);
+  expect(g.rules.lastCall).toBe(false);
+  expect(shoot(oranges.length - 2)).toEqual(['LAST 2!']);
+});
+
 it('locks launches in overtime and settles each in-flight bucket once', () => {
   const g = new GameCore(42); g.press(); g.press();
   for (let i = 0; i < 96; i++) g.step();

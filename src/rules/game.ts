@@ -77,6 +77,9 @@ export class GameRules {
   get shotScore() { return this.shotBase * this.multiplier + this.shotBonus; }
   get orangesLeft() { return this.level.pegs.filter(p => p.color === 'orange' && !p.lit && !p.removed).length; }
   get orangeTotal() { return this.level.pegs.filter(p => p.color === 'orange').length; }
+  /** The last few oranges: the aim guide shows the full path, so the endgame is aiming, not blind firing. */
+  get lastCall() { const left = this.orangesLeft; return !this.overtime && left > 0 && left <= RULES.lastCallOranges; }
+  get fullGuide() { return this.guideShots > 0 || this.lastCall; }
 
   start() {
     this.rng = new Rng(this.seed);

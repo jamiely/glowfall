@@ -19,6 +19,7 @@ export class GameCore {
   physics: Physics;
   rapid = true;
   private lastFire = -Infinity;
+  private announced = 0;
   time = 0;
   cues: Cue[] = [];
   constructor(seed: number) {
@@ -60,6 +61,7 @@ export class GameCore {
     this.physics = new Physics(this.rules.level.pegs);
     this.time = 0;
     this.lastFire = -Infinity;
+    this.announced = 0;
   }
   private effects(effects: Effect[], ball?: Ball) {
     for (const e of effects) {
@@ -134,6 +136,12 @@ export class GameCore {
     const oldPhase = this.rules.phase;
     for (const peg of this.rules.tick(dt)) this.cues.push({ type: 'pop', peg, points: RULES.points[peg.color] * this.rules.multiplier });
     if (oldPhase === 'clearing' && this.rules.phase === 'level-clear') this.cues.push({ type: 'clear' });
+    // Entering aim with only the last oranges left: call it out once per count, so the endgame has a beat.
+    if (oldPhase !== 'aim' && this.rules.phase === 'aim') {
+      const left = this.rules.lastCall ? this.rules.orangesLeft : 0;
+      if (left && left !== this.announced) this.cues.push({ type: 'stamp', text: left === 1 ? 'LAST ONE!' : `LAST ${left}!` });
+      this.announced = left;
+    }
   }
   drainCues() { return this.cues.splice(0); }
 }

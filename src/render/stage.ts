@@ -16,6 +16,7 @@ import { motion } from './motion';
 const circle = new THREE.CircleGeometry(1, 20);
 const basic = (color: number, opacity = 1) => new THREE.MeshBasicMaterial({ color, transparent: opacity < 1, opacity, depthWrite: false });
 const { ink: INK, cream: CREAM, peg: PEG, sprinkles: SPRINKLES } = THEME;
+const GOLD = 0xffd64a;
 const INK_CSS = hex(INK);
 const MAX_SHAKE = 0.32;
 const SPEED_LINES = 6;
@@ -199,22 +200,26 @@ export class Stage {
     this.guide.visible = core.rules.phase === 'aim';
     if (!this.guide.visible || (Math.abs(core.angle - this.guideAngle) < 0.025 && core.time - this.guideTime < 0.08)) return;
     this.guideTime = core.time; this.guideAngle = core.angle;
-    const full = core.rules.guideShots > 0;
+    const full = core.rules.fullGuide;
     const length = full ? 40 : (core.rules.level.guide ?? AIM.guideLengths[core.rules.level.act - 1]!);
     const sim = new Physics(core.rules.level.pegs);
     const spec = BALLS[core.rules.currentBall];
     const b = sim.spawn(FIELD.launcherX, FIELD.launcherY, Math.sin(core.angle) * PHYSICS.fireSpeed * spec.speed, Math.cos(core.angle) * PHYSICS.fireSpeed * spec.speed, PHYSICS.ballRadius * spec.size);
     b.type = core.rules.currentBall;
-    let travelled = 0, count = 0, bounces = 0, lastX = b.x, lastY = b.y, spacing = 0;
+    let travelled = 0, count = 0, bounces = 0, lastX = b.x, lastY = b.y, spacing = 0, onTarget = false;
     for (let i = 0; i < 1800 && travelled < length && count < 160; i++) {
       const events = sim.step();
       const distance = Math.hypot(b.x - lastX, b.y - lastY);
       travelled += distance; spacing += distance; lastX = b.x; lastY = b.y;
       if (spacing > 0.23) { this.place(this.guide, count++, b.x, b.y, 0.05, 0.05); spacing = 0; }
-      if (events.some(e => e.type === 'hit')) { bounces++; if (!full || bounces > 2) break; }
+      const hits = events.filter(e => e.type === 'hit');
+      if (hits.some(e => core.rules.level.pegs.find(p => p.id === e.pegId && p.color === 'orange' && !p.lit))) onTarget = true;
+      if (hits.length) { bounces++; if (!full || bounces > 2) break; }
       if (!sim.balls.length) break;
     }
     this.guide.count = count; this.guide.instanceMatrix.needsUpdate = true;
+    // Last call: the dots turn gold when this angle reaches an orange, so the endgame reads at a glance.
+    (this.guide.material as THREE.MeshBasicMaterial).color.set(core.rules.lastCall && onTarget ? GOLD : CREAM);
   }
   private place(mesh: THREE.InstancedMesh, i: number, x: number, y: number, sx: number, sy: number, angle = 0) {
     this.dummy.position.set(x, -y, 0.05);
@@ -300,12 +305,15 @@ export class Stage {
       // Wild: a squash-and-stretch boing. Calm: one brief, even swell, no oscillation (the shader adds a gold rim).
       const w = motion.calm ? 0 : wobble(flash) * 0.45;
       const swell = motion.calm ? 1 + flash * 0.12 : 1;
-      const pulse = p.color === 'purple' && !motion.calm ? 1 + Math.sin(realTime * 4) * 0.06 : 1;
+      // The last oranges throb (calm: hold a little bigger) so they are easy to find on a thinned field.
+      const last = state.lastCall && p.color === 'orange' && !p.lit;
+      const pulse = last ? (motion.calm ? 1.2 : 1.22 + Math.sin(realTime * 6) * 0.12) :
+        p.color === 'purple' && !motion.calm ? 1 + Math.sin(realTime * 4) * 0.06 : 1;
       const seed = (p.id * 0.618) % 1;
       if (p.x2 === undefined) pieces.add(p.x, p.y, p.radius * pulse * swell * gone, 0, 1 + w, 1 - w, PEG_INDEX[p.color], p.lit, flash, seed);
       else {
         const half = Math.hypot(p.x2 - p.x, p.y2! - p.y) / 2;
-        pieces.add((p.x + p.x2) / 2, (p.y + p.y2!) / 2, p.radius * swell * gone, Math.atan2(p.y2! - p.y, p.x2 - p.x), 1 + w * 0.3, 1 - w,
+        pieces.add((p.x + p.x2) / 2, (p.y + p.y2!) / 2, p.radius * (last ? pulse : 1) * swell * gone, Math.atan2(p.y2! - p.y, p.x2 - p.x), 1 + w * 0.3, 1 - w,
           PEG_INDEX[p.color], p.lit, flash, seed, half / p.radius);
       }
     }

@@ -334,7 +334,11 @@ export class SoundEngine {
         this.noiseBurst(0.12, 0.09, 4000, 6000, 1800, 0.2);
       } else if (cue.text === 'MAGNET!') this.bend(180, 780, 0.65, 0.13, { vibrato: 90, type: 'triangle' });
       else if (cue.text === 'STICKY!') this.bend(440, 260, 0.65, 0.14, { mid: 70, vibrato: 30 });
-      else if (cue.text === 'BIG MOUTH!') {
+      else if (cue.text.startsWith('LAST ')) {
+        // Last call: a rising two-note horn over a snare roll, a 'here we go' before the final shots.
+        this.noiseBurst(0.5, 0.08, 1800, 4200, 900);
+        [0, 5, 12].forEach((n, i) => this.tone(392 * 2 ** (n / 12), 0.3, 0.11, 0.12 + i * 0.13, true));
+      } else if (cue.text === 'BIG MOUTH!') {
         [110, 138.6, 165].forEach(f => this.bend(f, f * 0.5, 0.4, 0.07, { mid: f * 1.4, formant: [650, 180] }));
       }
     } else if (cue.type === 'fire') {
