@@ -71,7 +71,7 @@ try {
       await check('arcade extra', '.overlay-card, .initials, .instructions, .high-scores');
     }
     await page.evaluate(() => { document.querySelector('#overlay').hidden = true; });
-    for (const text of ['NICE!!', 'WILD!!', 'BONKERS!!', 'UNREAL!!!', 'OVERTIME!!!', 'FREE BALL!', 'SWEET!!', 'SHOCKWAVE', 'MULTIBALL', 'BIG BALL', 'JAWBREAKER!', 'BOUNCY!', 'SPRINKLE!', 'TAFFY!', 'SPLIT!']) {
+    for (const text of ['NICE!!', 'WILD!!', 'BONKERS!!', 'UNREAL!!!', 'OVERTIME!!!', 'FREE BALL!', 'SWEET!!', 'SHOCKWAVE', 'MULTIBALL', 'BIG BALL', 'JAWBREAKER!', 'BOUNCY!', 'SPRINKLE!', 'TAFFY!', 'SPLIT!', 'LAST ONE!', 'LAST 2!']) {
       await page.evaluate(text => window.glowfall.stage.shouts.shout(text, 2, performance.now() / 1000, text === 'OVERTIME!!!' ? 'ラストチャンス!' : 'キラキラ!', text === 'SWEET!!' ? 'party' : ''), text);
       await check(text, '.shout b, .shout span');
       if (text === 'UNREAL!!!') await shot('stamp');
@@ -100,7 +100,7 @@ try {
     await check('NEXT · JAWBREAKER', '#subtitle', true);
     await page.evaluate(() => { document.querySelectorAll('.bucket-label').forEach(el => { el.hidden = false; }); });
     await check('bucket labels', '.bucket-label');
-    console.log(`${width}x${height}: checked titles, arcade extras, 15 stamps, tally, wipe, both cutins, HUD, buckets`);
+    console.log(`${width}x${height}: checked titles, arcade extras, 17 stamps, tally, wipe, both cutins, HUD, buckets`);
     await page.close();
   }
 } finally { await browser.close(); }
