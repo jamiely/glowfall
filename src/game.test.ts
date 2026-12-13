@@ -25,7 +25,7 @@ it('launches one per press, with a 0.4s cooldown and three live launch cap; sing
   }
 });
 
-it('calls LAST 2! and LAST ONE! once each when aim returns, and a continue re-arms the call', () => {
+it('calls LAST 3!, LAST 2! and LAST ONE! once each when aim returns, and a continue re-arms the call', () => {
   const g = new GameCore(42); g.rapid = false; g.press();
   const oranges = g.rules.level.pegs.filter(p => p.color === 'orange');
   const shoot = (count: number) => {
@@ -37,7 +37,9 @@ it('calls LAST 2! and LAST ONE! once each when aim returns, and a continue re-ar
     return g.drainCues().flatMap(c => c.type === 'stamp' && c.text.startsWith('LAST') ? [c.text] : []);
   };
   g.drainCues();
-  expect(shoot(oranges.length - 3)).toEqual([]);
+  // Calling the final three targets gives the player one extra aimed shot instead of a late surprise.
+  expect(shoot(oranges.length - 4)).toEqual([]);
+  expect(shoot(1)).toEqual(['LAST 3!']);
   expect(shoot(1)).toEqual(['LAST 2!']);
   expect(shoot(0)).toEqual([]);
   expect(shoot(1)).toEqual(['LAST ONE!']);

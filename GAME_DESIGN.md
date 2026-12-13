@@ -82,7 +82,7 @@ Each power has one clear effect and needs no extra input.
   - catcher catch: +1,000 per catch, but at most one free stock ball per shot (also for power multiball).
 - **Free ball** after a shot that scores 25,000 or more, at most once per shot.
 - **FREE BALL!** refund: a shot that touches nothing (no peg, brick or steel) gets its ball back, unless it was caught or in Overtime.
-- **Last call:** with two or fewer unlit oranges (before Overtime), the aim guide shows the full path with two bounces, as the Guide power does, and its dots turn gold when that angle reaches an orange. The last oranges throb. Returning to aim at a new count stamps `LAST 2!` or `LAST ONE!` with a horn. A thinned field otherwise meant 5 to 10 blind shots in a row.
+- **Last call:** with three or fewer unlit oranges (before Overtime), the aim guide shows the full path with two bounces, as the Guide power does, and its dots turn gold when that angle reaches an orange. The last oranges throb. Returning to aim at a new count stamps `LAST 3!`, `LAST 2!` or `LAST ONE!` with a horn. A thinned field otherwise meant 5 to 10 blind shots in a row.
 - **Last orange:** time slows to 20% and the camera zooms in until the ball hits it. Then **Overtime** starts: five buckets open at the bottom, worth 10k, 25k, 100k, 25k and 10k, and the ball falls into one.
 - **Level clear:** each unused ball pays 10,000.
 
