@@ -155,11 +155,15 @@ export class Game {
     if (!document.hidden) {
       this.arcade(now);
       const core = this.demo?.core ?? this.core;
+      core.tick(elapsed);
       const fast = this.main.held && core.rules.phase === 'flight' && !this.demo;
       this.accumulator += elapsed * core.timeScale * (fast ? 2 : 1);
       let steps = 0;
       while (this.accumulator >= PHYSICS.dt && steps++ < 48) {
+        const scale = core.timeScale;
         this.demo?.update(PHYSICS.dt); core.step(); this.accumulator -= PHYSICS.dt;
+        // A new hit-stop starts at a real frame boundary so every orange hit reads clearly.
+        if (core.timeScale < scale) { this.accumulator = 0; break; }
       }
       for (const cue of core.drainCues()) {
         if (cue.type === 'clear' && !this.demo) this.clearAt = now;

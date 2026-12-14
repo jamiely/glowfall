@@ -25,6 +25,26 @@ it('launches one per press, with a 0.4s cooldown and three live launch cap; sing
   }
 });
 
+it('briefly hit-stops newly lit goal pegs without slowing ordinary or already-lit hits', () => {
+  const hit = (color: Peg['color'], lit = false) => {
+    const g = new GameCore(42); g.rapid = false; g.press();
+    g.rules.level.pegs = [peg(1, 5, 4, color), peg(100, 9, 10, 'orange')];
+    g.rules.level.pegs[0]!.lit = lit;
+    g.physics = new Physics(g.rules.level.pegs); g.rules.fire();
+    const ball = g.physics.spawn(5, 3, 0, 5); ball.shotId = g.rules.shotNumber;
+    for (let i = 0; i < 240 && !g.rules.hitOrder.length && !lit; i++) g.step();
+    if (lit) for (let i = 0; i < 240; i++) g.step();
+    return g;
+  };
+  const orange = hit('orange');
+  expect(orange.rules.hitOrder).toContain(1);
+  expect(orange.timeScale).toBeLessThan(1);
+  orange.tick(0.03); expect(orange.timeScale).toBeLessThan(1);
+  orange.tick(0.03); expect(orange.timeScale).toBe(1);
+  expect(hit('blue').timeScale).toBe(1);
+  expect(hit('orange', true).timeScale).toBe(1);
+});
+
 it('calls LAST 3!, LAST 2! and LAST ONE! once each when aim returns, and a continue re-arms the call', () => {
   const g = new GameCore(42); g.rapid = false; g.press();
   const oranges = g.rules.level.pegs.filter(p => p.color === 'orange');

@@ -20,6 +20,8 @@ export class GameCore {
   rapid = true;
   private lastFire = -Infinity;
   private announced = 0;
+  /** Real-time seconds remaining for the tiny impact pause on an objective hit. */
+  private hitStop = 0;
   time = 0;
   cues: Cue[] = [];
   constructor(seed: number) {
@@ -35,7 +37,7 @@ export class GameCore {
     return this.physics.balls.some(b => Math.hypot(b.x - peg.x, b.y - peg.y) < 2.2 &&
       (peg.x - b.x) * b.vx + (peg.y - b.y) * b.vy > 0);
   }
-  get timeScale() { return this.lastApproach ? VIEW.slowMotion : 1; }
+  get timeScale() { return this.hitStop > 0 ? 0.1 : this.lastApproach ? VIEW.slowMotion : 1; }
   press() {
     const phase = this.rules.phase;
     const type = this.rules.currentBall;
@@ -62,6 +64,7 @@ export class GameCore {
     this.time = 0;
     this.lastFire = -Infinity;
     this.announced = 0;
+    this.hitStop = 0;
   }
   private effects(effects: Effect[], ball?: Ball) {
     for (const e of effects) {
@@ -88,6 +91,7 @@ export class GameCore {
       }
     }
   }
+  tick(elapsed: number) { this.hitStop = Math.max(0, this.hitStop - elapsed); }
   step(dt = PHYSICS.dt) {
     this.time += dt;
     updateLevelMotion(this.rules.level, this.time);
@@ -100,7 +104,9 @@ export class GameCore {
           const ball = this.physics.balls.find(b => b.id === e.ballId);
           const before = new Set(this.rules.hitOrder);
           const overtime = this.rules.overtime;
-          if (this.rules.level.pegs.find(p => p.id === e.pegId)?.color === 'steel') this.cues.push({ type: 'steel' });
+          const peg = this.rules.level.pegs.find(p => p.id === e.pegId)!;
+          if (peg.color === 'steel') this.cues.push({ type: 'steel' });
+          if (peg.color === 'orange' && !peg.lit) this.hitStop = Math.max(this.hitStop, 0.06);
           this.effects(this.rules.hit(e.pegId), ball);
           if (ball?.type === 'splitter') {
             ball.type = 'comet';
