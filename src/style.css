@@ -45,6 +45,8 @@ canvas { display: block; width: 100%; height: 100%; }
 .blue { color: #3fb4ff; } .amber { color: var(--orange); } .lime { color: #7ee84a; }
 .status { margin-top: 5vh; display: flex; flex-direction: column; gap: 12px; }
 #prompt { font-size: clamp(12px, 1.2vw, 18px); color: var(--cream); line-height: 1.5; -webkit-text-stroke: .25em var(--ink); paint-order: stroke fill; }
+#prompt.rapid-ready { color: var(--pop); animation: rapid-ready .45s ease-in-out infinite alternate; }
+@keyframes rapid-ready { to { transform: scale(1.04); } }
 #subtitle { font-size: 10px; line-height: 1.8; color: #ffb0cb; }
 .utility { display: flex; justify-content: space-between; align-items: center; gap: 1.5em; margin-top: 7vh; font-size: 10px; color: #ffb0cb; }
 #motion { color: var(--pop); }

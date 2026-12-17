@@ -39,6 +39,8 @@ export const RULES = {
   /** At this many unlit oranges or fewer, the aim guide shows the full path so the final targets are findable. */
   lastCallOranges: 3,
 };
+/** Rapid-fire launches are independent shots; blocked presses are never queued. */
+export const RAPID = { cooldown: 0.4, maxLaunches: 3 } as const;
 export const AIM = { maxAngle: 80 * Math.PI / 180, sweepSeconds: 2.4, guideLengths: [6, 3.8, 3, 2.4] };
 export const VIEW = { slowMotion: 0.2 };
 

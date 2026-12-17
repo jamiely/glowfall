@@ -1,4 +1,4 @@
-import { catcherX, FIELD, launcherAngle, PHYSICS, RULES, VIEW } from './config';
+import { catcherX, FIELD, launcherAngle, PHYSICS, RAPID, RULES, VIEW } from './config';
 import { BALLS, type BallType } from './balls';
 import { GameRules, type Effect } from './rules/game';
 import { Physics, type Ball } from './sim/physics';
@@ -31,6 +31,12 @@ export class GameCore {
   get angle() { return launcherAngle(this.time); }
   get catcher() { return catcherX(this.time); }
   get catcherWidth() { return PHYSICS.catcherWidth * (this.rules.wideCatcherShots ? 2 : 1); }
+  get liveLaunches() { return this.rules.shots.size; }
+  /** Player-facing rapid readiness: useful while other launches are still falling. */
+  get rapidReady() {
+    return this.rapid && this.rules.phase === 'flight' && !this.rules.overtime && this.rules.balls > 0 &&
+      this.liveLaunches < RAPID.maxLaunches && this.time - this.lastFire >= RAPID.cooldown - 1e-9;
+  }
   get lastApproach() {
     if (this.rules.phase !== 'flight' || this.rules.overtime || this.rules.orangesLeft !== 1) return false;
     const peg = this.rules.level.pegs.find(p => p.color === 'orange' && !p.lit && !p.removed)!;
@@ -45,7 +51,7 @@ export class GameCore {
       this.rules.start(); this.resetPhysics();
     } else if (phase === 'level-clear') {
       this.rules.nextLevel(); this.resetPhysics();
-    } else if ((!this.rapid || (this.time - this.lastFire >= 0.4 - 1e-9 && this.rules.shots.size < 3)) && this.rules.fire(this.rapid)) {
+    } else if ((phase === 'aim' || this.rapidReady) && this.rules.fire(this.rapid)) {
       this.lastFire = this.time;
       const angle = this.angle, spec = BALLS[type];
       const ball = this.physics.spawn(FIELD.launcherX, FIELD.launcherY, Math.sin(angle) * PHYSICS.fireSpeed * spec.speed, Math.cos(angle) * PHYSICS.fireSpeed * spec.speed, PHYSICS.ballRadius * spec.size);

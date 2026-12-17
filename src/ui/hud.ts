@@ -1,5 +1,6 @@
 import type { GameCore } from '../game';
 import type { SoundEngine } from '../audio/sound';
+import { RAPID } from '../config';
 import { LEVEL_COUNT } from '../levels';
 import { motion } from '../render/motion';
 import { LOCK_SECONDS, hiScore, type AttractPage, type Credits, type HighScore, type InitialsEntry } from '../rules/arcade';
@@ -10,6 +11,17 @@ interface ArcadeView {
 }
 
 const number = (n: number) => String(n).padStart(7, '0');
+
+/** The default rapid mode needs to say when another press will actually launch. */
+export function flightPrompt(core: GameCore, held: boolean) {
+  const g = core.rules;
+  if (g.overtime) return 'OVERTIME';
+  if (!core.rapid) return 'LET IT FALL';
+  if (core.rapidReady) return held ? 'RELEASE TO FIRE AGAIN' : 'PRESS SPACE TO FIRE AGAIN';
+  if (g.balls === 0) return core.liveLaunches === 1 ? 'FINAL SHOT IN PLAY' : 'FINAL SHOTS IN PLAY';
+  if (core.liveLaunches >= RAPID.maxLaunches) return `RAPID FULL · ${core.liveLaunches} / ${RAPID.maxLaunches} LIVE`;
+  return 'RAPID RECHARGING';
+}
 
 export class Hud {
   readonly viewport: HTMLElement;
@@ -96,12 +108,13 @@ export class Hud {
     }
     this.segments.forEach((s, i) => { s.classList.toggle('lit', i < cleared); });
     const prompts = {
-      title: 'PRESS SPACE TO START', aim: 'PRESS SPACE TO FIRE', flight: g.overtime ? 'OVERTIME' : 'LET IT FALL',
+      title: 'PRESS SPACE TO START', aim: 'PRESS SPACE TO FIRE', flight: flightPrompt(core, fastForward),
       clearing: `SHOT +${g.shotScore.toLocaleString('en-US')}`, 'level-clear': 'LEVEL CLEAR · PRESS SPACE',
       'game-over': 'RUN OVER · PRESS SPACE', complete: 'ALL LEVELS CLEARED · PRESS SPACE',
     };
     this.prompt.textContent = prompts[g.phase];
-    this.subtitle.textContent = g.phase === 'flight' ? 'HOLD SPACE TO FAST-FORWARD' :
+    this.prompt.classList.toggle('rapid-ready', !arcade.attract && g.phase === 'flight' && core.rapidReady);
+    this.subtitle.textContent = g.phase === 'flight' ? `${core.rapid && !g.overtime ? `${core.liveLaunches} / ${RAPID.maxLaunches} SHOTS LIVE · ` : ''}HOLD SPACE TO FAST-FORWARD` :
       g.phase === 'aim' ? `NEXT · ${g.nextBall.toUpperCase()}${g.lastCall ? ' · GOLD PATH = ORANGE' : ''}` : g.notice || `${g.level.name.toUpperCase()} · ${g.level.power.toUpperCase()}`;
     this.speed.hidden = !fastForward || g.phase !== 'flight';
     this.soundButton.textContent = sound.muted ? 'SOUND OFF' : 'SOUND ON';
