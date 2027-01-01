@@ -125,18 +125,18 @@ describe('synthesized cartoon stingers', () => {
     expect(startsAt(1200)).toHaveLength(1);
     expect(whistle.frequency.exponentialRampToValueAtTime).toHaveBeenCalledWith(140, 13.6);
     beginShot();
-    sound.cue({ type: 'catch' }); sound.update(core, true); // Other balls are still flying.
+    sound.cue({ type: 'catch', x: 5, catcherX: 5, points: 1000, refunded: false }); sound.update(core, true); // Other balls are still flying.
     core.rules.phase = 'clearing'; sound.update(core, true);
     expect(startsAt(1200)).toHaveLength(0);
     beginShot();
-    sound.cue({ type: 'catch' }); core.rules.phase = 'clearing'; sound.update(core, true);
+    sound.cue({ type: 'catch', x: 5, catcherX: 5, points: 1000, refunded: false }); core.rules.phase = 'clearing'; sound.update(core, true);
     expect(startsAt(1200)).toHaveLength(0);
     beginShot(); // Catch state must not leak to the next shot.
     core.rules.phase = 'aim'; sound.update(core, true);
     expect(startsAt(1200)).toHaveLength(1);
   });
   it('layers two rising woo-hoo syllables and a crowd cheer over the original catch', () => {
-    sound.cue({ type: 'catch' });
+    sound.cue({ type: 'catch', x: 5, catcherX: 5, points: 1000, refunded: false });
     expect(startsAt(220)).toHaveLength(1);
     expect(startsAt(660)).toHaveLength(1);
     expect(startsAt(330)[0]!.frequency.exponentialRampToValueAtTime).toHaveBeenCalledWith(580, 10.18);
@@ -146,17 +146,17 @@ describe('synthesized cartoon stingers', () => {
   });
   it('respects mute and shares the existing 20-voice effect budget', () => {
     sound.toggleMute();
-    sound.fire(); sound.hit(); sound.cue({ type: 'catch' }); sound.cue({ type: 'overtime' });
+    sound.fire(); sound.hit(); sound.cue({ type: 'catch', x: 5, catcherX: 5, points: 1000, refunded: false }); sound.cue({ type: 'overtime' });
     expect(ctx.oscillators).toHaveLength(0);
     expect(ctx.noiseSources).toHaveLength(0);
     sound.toggleMute();
     for (let i = 0; i < 20; i++) sound.pop();
     expect(ctx.oscillators).toHaveLength(20);
-    sound.fire(); sound.hit(); sound.cue({ type: 'catch' });
+    sound.fire(); sound.hit(); sound.cue({ type: 'catch', x: 5, catcherX: 5, points: 1000, refunded: false });
     expect(ctx.oscillators).toHaveLength(20);
     expect(ctx.noiseSources).toHaveLength(0);
     ctx.currentTime += 1;
-    sound.cue({ type: 'catch' });
+    sound.cue({ type: 'catch', x: 5, catcherX: 5, points: 1000, refunded: false });
     expect(ctx.oscillators.length).toBeGreaterThan(20);
   });
 });

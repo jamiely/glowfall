@@ -12,6 +12,7 @@ import { Shouts } from './shouts';
 import { ParticlePool } from './juice/particles';
 import { FONT_FAMILY, PopupPool } from './juice/popups';
 import { motion } from './motion';
+import { catchSummary, type CatchCue } from './catch-feedback';
 
 const circle = new THREE.CircleGeometry(1, 20);
 const basic = (color: number, opacity = 1) => new THREE.MeshBasicMaterial({ color, transparent: opacity < 1, opacity, depthWrite: false });
@@ -67,6 +68,7 @@ export class Stage {
   private lastHits = 0;
   private lastPhase = '';
   private caught = false;
+  private pendingCatches: CatchCue[] = [];
   private recoil = 0;
   private launchAt = -10;
   private kick = new THREE.Vector2();
@@ -143,13 +145,23 @@ export class Stage {
       for (const color of SPRINKLES) this.particles.burst({ at: { x: 5, y: -11.7, z: 0.6 }, count: 10, color, speed: 7, shape: 'chip', spin: true, size: 0.16, life: 1 });
     } else if (cue.type === 'catch') {
       this.caught = true; this.gulp = 1; this.catcherMood = { face: 'gulp', until: this.now + 0.6 };
-      this.shake(0.35); this.zoomTo(core?.catcher ?? 5, PHYSICS.catcherY - 0.6, 0.16);
+      this.shake(0.35); this.zoomTo(cue.catcherX, PHYSICS.catcherY - 0.6, 0.16);
+      this.pendingCatches.push(cue);
+      this.particles.burst({ at: { x: cue.x, y: -PHYSICS.catcherY + 0.15, z: 0.6 },
+        count: motion.calm ? 9 : cue.refunded ? 24 : 14, color: cue.refunded ? THEME.peg.green : CREAM,
+        dir: { x: 0, y: 1, z: 0 }, spread: 0.85, speed: motion.calm ? 2 : 6,
+        shape: 'chip', spin: !motion.calm, size: 0.14, gravity: -6, life: 0.8 });
     } else if (cue.type === 'stamp') {
       this.shouts.stamp(cue.text, ballY, this.now);
     } else if (cue.type === 'free-ball') {
       // A free ball is never a drain: the launcher does not cry.
       this.caught = true; this.shake(0.3);
-      this.particles.burst({ at: { x: core?.catcher ?? 5, y: -10.8, z: 0.6 }, count: 30, color: 0xa5e496, speed: 5, shape: 'chip', spin: true, size: 0.14, life: 0.9 });
+      // A catch already got its spatial burst. Empty-shot and score refunds belong
+      // at the launcher, not at an unrelated moving catcher.
+      if (cue.reason !== 'catch') this.particles.burst({
+        at: { x: FIELD.launcherX, y: -FIELD.launcherY - 0.6, z: 0.6 },
+        count: motion.calm ? 9 : 24, color: 0xa5e496, speed: motion.calm ? 2 : 4,
+        shape: 'chip', spin: !motion.calm, size: 0.14, life: 0.7 });
     } else if (cue.type === 'fire') this.launch(core);
     else if (cue.type === 'steel') this.shake(0.06);
   }
@@ -384,6 +396,14 @@ export class Stage {
         if (!motion.calm) this.shake(0.12);
         this.nextFirework = 0.16;
       }
+    }
+    // Multiple children may be caught in one render frame: one summed score text
+    // and one exact stock reward, instead of unreadable overlapping labels.
+    const caught = catchSummary(this.pendingCatches.splice(0));
+    if (caught) {
+      const style = { ink: INK_CSS, size: 0.42, life: 1.25, rise: motion.calm ? 0.2 : 0.65, tilt: motion.calm ? 0 : 0.08 };
+      this.popups.show(caught.scoreText, { x: caught.x, y: -PHYSICS.catcherY + 1.25, z: 1 }, { ...style, fill: '#ffd64a' });
+      if (caught.stockText) this.popups.show(caught.stockText, { x: caught.x, y: -PHYSICS.catcherY + 2.0, z: 1 }, { ...style, fill: '#a5e496' });
     }
     this.particles.still = motion.calm;
     this.particles.update(dt, this.camera);
