@@ -11,7 +11,9 @@ export type Cue =
   | { type: 'stamp'; text: string }
   | { type: 'fire'; ballType?: BallType }
   | { type: 'split' }
-  | { type: 'clear' | 'steel' | 'overtime' | 'catch' | 'free-ball' };
+  | { type: 'catch'; x: number; catcherX: number; points: number; refunded: boolean }
+  | { type: 'free-ball'; reason: 'catch' | 'empty' | 'score' }
+  | { type: 'clear' | 'steel' | 'overtime' };
 
 /** Platform-independent coordinator, shared by the browser and headless soak test. */
 export class GameCore {
@@ -75,8 +77,7 @@ export class GameCore {
   private effects(effects: Effect[], ball?: Ball) {
     for (const e of effects) {
       if (e.type === 'bonus') {
-        if (e.text.includes('CATCH')) this.cues.push({ type: 'catch' });
-        if (e.text.includes('FREE BALL')) this.cues.push({ type: 'free-ball' });
+        if (e.text.includes('FREE BALL')) this.cues.push({ type: 'free-ball', reason: e.text === 'FREE BALL!' ? 'empty' : 'score' });
         if (e.text === 'FREE BALL!') { this.cues.push({ type: 'stamp', text: e.text }); continue; }
         this.cues.push({ type: 'label', x: ball?.x ?? 5, y: ball?.y ?? 6,
           text: `${e.text}${e.points ? ` +${e.points.toLocaleString('en-US')}` : ''}` });
@@ -136,7 +137,15 @@ export class GameCore {
           this.rules.removeEarly(e.pegIds);
           for (const id of e.pegIds) this.cues.push({ type: 'pop', peg: this.rules.level.pegs.find(p => p.id === id)!, points: 0 });
         } else if (e.type === 'catcher-catch' && !this.rules.overtime) {
-          this.effects(this.rules.catchBall());
+          // The ball has already been removed by Physics. Capture its real crossing
+          // position and the actual stock delta rather than placing a label at (5, 6).
+          const stock = this.rules.balls;
+          const bonus = this.rules.catchBall().find(e => e.type === 'bonus');
+          if (bonus?.type === 'bonus') {
+            const refunded = this.rules.balls > stock;
+            this.cues.push({ type: 'catch', x: e.x, catcherX: this.catcher, points: bonus.points, refunded });
+            if (refunded) this.cues.push({ type: 'free-ball', reason: 'catch' });
+          }
         } else if (this.rules.overtime) {
           const points = this.rules.bucket(e.x);
           this.cues.push({ type: 'label', x: e.x, y: 11.8, text: `+${points.toLocaleString('en-US')}` });

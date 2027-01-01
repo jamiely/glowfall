@@ -30,7 +30,7 @@ The root `index.html` is the Vite source entry, not the standalone build. `?seed
 - **R:** calm motion: no shake, zoom punches, spinning, wobble or jitter. It follows the system's reduce-motion setting until toggled, then the choice is remembered; the HUD shows `R · WILD` or `R · CALM`.
 - **M** or **SOUND ON/OFF:** mute is remembered. Audio unlocks on the first input. Synthesized music adds layers at ×5 and ×10; the last orange gets a drum roll and Overtime a finale.
 
-Both modes start with 10 stock balls. Blue pegs pay 10, orange 100, purple 500. The purple relocates each shot. Orange tiers increase the multiplier at 10/15/19/22 to ×2/×3/×5/×10. Each launch owns its hits, score, refunds and bonuses. Its lit pegs start popping in hit order when its last child exits, without removing pegs owned by still-flying launches. The live score includes all open launches. Long falls, peg streaks and catches award style bonuses. A 25,000-point shot awards one free ball; the catcher refunds at most one stock ball per shot (each catch still scores 1,000).
+Both modes start with 10 stock balls. Blue pegs pay 10, orange 100, purple 500. The purple relocates each shot. Orange tiers increase the multiplier at 10/15/19/22 to ×2/×3/×5/×10. Each launch owns its hits, score, refunds and bonuses. Its lit pegs start popping in hit order when its last child exits, without removing pegs owned by still-flying launches. The live score includes all open launches. Long falls, peg streaks and catches award style bonuses. A 25,000-point shot awards one free ball; the catcher refunds at most one stock ball per shot (each catch still scores 1,000). Catch rewards appear directly above the actual catch, with separate score and stock labels; simultaneous catches combine their points and show only the stock actually refunded. Empty-shot and score-threshold refund bursts appear at the launcher.
 
 Two green pegs activate the level's power: multiball, big ball, a three-shot extended guide, shockwave, Hot Cinnamon (piercing fireball), Sugar Magnet (orange attraction), Sticky Gum (quarter-second peg holds), or Big Mouth (double-width catcher for this shot and the next three). On the last orange approach, time slows to 20%; lighting it opens five Overtime buckets (10k / 25k / 100k / 25k / 10k). Clearing a level pays 10,000 per unused ball **without consuming those balls**, then adds 4 in either mode. Overtime locks new launches; every ball already flying still pays its bucket.
 
@@ -66,6 +66,8 @@ npm run build
 ```
 
 Vitest runs in Node: maximum-speed peg-row collision, capsule/kinematic response, stuck-ball recovery, scoring/multiplier/free-ball/win/loss rules, powers, the arcade state machines (initials, credits, continues, scores), and validators for all twelve levels, with moving pegs sampled over a minute. The integrated seeded soaks fire **200 single shots and 40 overlapping rapid-fire rounds** (including all eight powers); every ball must leave or be caught within 20 seconds of simulation time. A sampled-angle bot must clear each of the twelve levels from the default ten-ball stock plus earned rewards, for three seeds. That is per level, not proof that a full run's ball economy is balanced. No wall-clock timers or rendering are needed by these tests.
+
+After building, run `node scripts/catch-feedback-smoke.mjs` with Playwright Chromium installed to verify real catch collision, paired child payouts, and portrait/mobile reduced-motion feedback.
 
 To regenerate the two mid-shot documentation images against a running dev server:
 

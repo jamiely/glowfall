@@ -94,13 +94,34 @@ it('two catches pay twice but refund only one stock ball, and a bare rapid refun
   expect(g.rules.phase).toBe('flight');
   expect(g.rules.balls).toBe(stock);
   expect(g.rules.shotBonus).toBe(2000);
-  expect(g.drainCues().filter(c => c.type === 'catch')).toHaveLength(2);
+  const cues = g.drainCues();
+  const catches = cues.filter(c => c.type === 'catch');
+  expect(catches).toHaveLength(2);
+  expect(catches.map(c => [c.refunded, c.points])).toEqual([[true, 1000], [false, 1000]]);
+  expect(catches.every(c => Math.abs(c.x - c.catcherX) < PHYSICS.catcherWidth / 2)).toBe(true);
+  expect(cues.filter(c => c.type === 'free-ball')).toEqual([{ type: 'free-ball', reason: 'catch' }]);
   g.physics.balls = []; g.step();
   expect(g.rules.balls).toBe(stock);
   const bare = new GameCore(42); bare.press(); bare.press();
   bare.physics.balls = []; bare.step(); bare.step();
   expect(bare.rules.balls).toBe(stock);
-  expect(bare.drainCues().filter(c => c.type === 'stamp' && c.text === 'FREE BALL!')).toHaveLength(1);
+  const bareCues = bare.drainCues();
+  expect(bareCues.filter(c => c.type === 'stamp' && c.text === 'FREE BALL!')).toHaveLength(1);
+  expect(bareCues.filter(c => c.type === 'free-ball')).toEqual([{ type: 'free-ball', reason: 'empty' }]);
+});
+
+it('separates score-threshold and empty-shot refunds from catches', () => {
+  const g = new GameCore(42); g.press(); g.press();
+  g.rules.shotBonus = RULES.freeBallScore;
+  g.physics.balls = [];
+  g.step();
+  const cues = g.drainCues();
+  expect(cues.filter(c => c.type === 'free-ball')).toEqual([
+    { type: 'free-ball', reason: 'empty' }, { type: 'free-ball', reason: 'score' },
+  ]);
+  expect(cues.some(c => c.type === 'catch')).toBe(false);
+  expect(g.rules.balls).toBe(RULES.startBalls + 1);
+  expect(g.rules.score).toBe(RULES.freeBallScore);
 });
 
 const peg = (id: number, x: number, y: number, color: Peg['color'] = 'blue'): Peg => ({
@@ -239,7 +260,7 @@ it.each([false, true])('seeded soak across all 12 levels drains within 20 second
       multiball ||= g.physics.balls.length > 1;
       bigBall ||= g.physics.balls.some(b => b.radius === PHYSICS.ballRadius * 2);
       for (const cue of g.drainCues()) {
-        if (cue.type === 'label' && cue.text.startsWith('CATCH')) catches++;
+        if (cue.type === 'catch') catches++;
         if (cue.type === 'stamp') fired.add(cue.text);
       }
       elapsed += PHYSICS.dt;
